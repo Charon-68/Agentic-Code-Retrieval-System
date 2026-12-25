@@ -76,10 +76,12 @@ def test_a_file_that_is_not_valid_python_is_still_searchable(tmp_path):
 
 
 def test_a_file_too_deeply_nested_to_parse_does_not_stop_the_search(tmp_path):
-    (tmp_path / "chain.py").write_text("query = table" + ".filter(1)" * 3000 + "\n")
+    (tmp_path / "chain.py").write_text("query = table" + ".filter(1)" * 3000 + "\nprint(query)\n")
     (tmp_path / "good.py").write_text("def fine():\n    return 1\n")
-    found = {n.metadata["file_path"] for n in parse_code_to_nodes(tmp_path)}
-    assert found == {"chain.py", "good.py"}
+    found = {n.metadata["file_path"]: n for n in parse_code_to_nodes(tmp_path)}
+    assert set(found) == {"chain.py", "good.py"}
+    whole = found["chain.py"].metadata
+    assert (whole["start_line"], whole["end_line"]) == (1, 2)
 
 
 def test_a_function_keeps_its_decorators(tmp_path):

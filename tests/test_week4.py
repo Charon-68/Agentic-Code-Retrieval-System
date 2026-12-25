@@ -125,7 +125,7 @@ def test_search_points_at_the_function_with_its_lines(retriever, query, referenc
     assert (top["line_reference"], top["scope_path"]) == (reference, scope)
 
 
-QUERIES = ("retry connection", "wait longer after each failed attempt", "missing keys in config")
+QUERIES = ("retry connection", "connect to the database", "parse a config file", "max attempts")
 
 
 def test_the_first_five_results_do_not_depend_on_how_many_are_asked_for(retriever):
