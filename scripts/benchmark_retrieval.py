@@ -84,9 +84,9 @@ def questions(file: str, source: str) -> list[Question]:
         if not isinstance(node, FUNCTIONS) or not ast.get_docstring(node):
             continue
         text = ast.get_docstring(node).splitlines()[0].strip()
-        words = re.findall(r"\w+", text.lower())
         name = {word.lower() for word in words_in(node.name)}
-        if len(words) >= 4 and not name <= set(words):
+        given_away = name <= {word.lower() for word in words_in(text)}
+        if len(re.findall(r"\w+", text)) >= 4 and not given_away:
             code = code_lines("\n".join(hidden[node.lineno - 1 : node.end_lineno]))
             found.append(Question(text, file, node.lineno, node.end_lineno, code))
     return sorted(found, key=lambda question: question.start)

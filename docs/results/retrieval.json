@@ -1,6 +1,6 @@
 {
  "split": "test",
- "questions": 508,
+ "questions": 502,
  "files": 18,
  "python": "3.11.9",
  "embedder": "LocalEmbedder",
@@ -9,49 +9,49 @@
    "chunks": "fixed 500 characters",
    "count": 1995,
    "search": "vector",
-   "recall@1": 0.19488188976377951,
-   "recall@5": 0.4625984251968504,
-   "MRR": 0.30501577927759016
+   "recall@1": 0.19721115537848605,
+   "recall@5": 0.46215139442231074,
+   "MRR": 0.30726696389046976
   },
   {
    "chunks": "fixed 500 characters",
    "count": 1995,
    "search": "keyword",
-   "recall@1": 0.14566929133858267,
-   "recall@5": 0.37598425196850394,
-   "MRR": 0.24265091863517055
+   "recall@1": 0.14342629482071714,
+   "recall@5": 0.37250996015936255,
+   "MRR": 0.24017264276228414
   },
   {
    "chunks": "fixed 500 characters",
    "count": 1995,
    "search": "hybrid",
-   "recall@1": 0.1889763779527559,
-   "recall@5": 0.4862204724409449,
-   "MRR": 0.31029636920384945
+   "recall@1": 0.1892430278884462,
+   "recall@5": 0.48406374501992033,
+   "MRR": 0.3098550243470562
   },
   {
    "chunks": "classes and functions",
    "count": 1683,
    "search": "vector",
-   "recall@1": 0.2755905511811024,
-   "recall@5": 0.5905511811023622,
-   "MRR": 0.40933242719660035
+   "recall@1": 0.27689243027888444,
+   "recall@5": 0.5916334661354582,
+   "MRR": 0.40999177891608163
   },
   {
    "chunks": "classes and functions",
    "count": 1683,
    "search": "keyword",
-   "recall@1": 0.21653543307086615,
-   "recall@5": 0.4704724409448819,
-   "MRR": 0.31492547806524185
+   "recall@1": 0.21713147410358566,
+   "recall@5": 0.4641434262948207,
+   "MRR": 0.31171741605008546
   },
   {
    "chunks": "classes and functions",
    "count": 1683,
    "search": "hybrid",
-   "recall@1": 0.27165354330708663,
-   "recall@5": 0.5905511811023622,
-   "MRR": 0.40753890138732657
+   "recall@1": 0.27091633466135456,
+   "recall@5": 0.5856573705179283,
+   "MRR": 0.4058693796243597
   }
  ]
 }

@@ -30,7 +30,7 @@ Leave out `-q`, as here, to keep asking questions. This is the tool searching it
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/terminal-dark.svg">
-  <img src="docs/assets/terminal-light.svg" alt="Terminal output. The question 'turn camelCase names into words' finds the function split_identifiers and its helper add_words in hybrid_retriever.py, and prints their code with line numbers.">
+  <img src="docs/assets/terminal-light.svg" alt="Terminal output. The question 'turn camelCase names into words' finds the functions split_identifiers.add_words and words_in in hybrid_retriever.py, and prints their code with line numbers.">
 </picture>
 
 ## How it works
@@ -50,24 +50,26 @@ flowchart TB
 
 - **Whole functions, not slices of text.** Python files are split along their classes and functions, so a result starts and ends where the code does. A class is shown as an outline, and each of its methods is a result of its own.
 - **Two searches, one ranking.** Meaning finds `compute_delay` when you ask about waiting. Words find `ERR_CONN_002` when you paste an error code.
-- **Names are split into words.** `RetryPolicy` and `retry_with_backoff` also match "retry". On the tuning questions this raised the top-5 score of both searches together from 54.8% to 61.8%.
+- **Names are split into words.** `RetryPolicy` and `retry_with_backoff` also match "retry". On the tuning questions this raised the top-5 score of both searches together from 53.9% to 61.0%.
 
 ## Does it find the right function?
 
-For about six in ten questions, the right function is in the top 5. The benchmark asks 508 questions about 18 files of Python's standard library. Each question is the first line of a function's docstring, with all docstrings hidden from the search. A result is right when it shows more than half of that function.
+For about six in ten questions, the right function is in the top 5. The benchmark asks 502 questions about 18 files of Python's standard library. Each question is the first line of a function's docstring, with all docstrings hidden from the search. A result is right when it shows more than half of that function, or little besides it.
 
 | Code split into | Search | Right on top | Right in top 5 | Mean reciprocal rank |
 |---|---|---:|---:|---:|
-| Fixed 500 characters | meaning | 19.5% | 46.3% | 0.305 |
-| | words | 14.6% | 37.6% | 0.243 |
-| | both | 18.9% | 48.6% | 0.310 |
-| **Classes and functions** | meaning | **27.6%** | **59.1%** | **0.409** |
-| | words | 21.7% | 47.0% | 0.315 |
-| | both | 27.2% | **59.1%** | 0.408 |
+| Fixed 500 characters | meaning | 19.7% | 46.2% | 0.307 |
+| | words | 14.3% | 37.3% | 0.240 |
+| | both | 18.9% | 48.4% | 0.310 |
+| **Classes and functions** | meaning | **27.7%** | **59.2%** | **0.410** |
+| | words | 21.7% | 46.4% | 0.312 |
+| | both | 27.1% | 58.6% | 0.406 |
 
-- **Splitting code by function helps most.** It adds 9 to 13 points in the top 5 with every kind of search. The gain depends on the code: on the 16 files used for tuning, it was only 0 to 4 points. Function chunks also store the function's name, but that explains little of it: without the names, both searches together still reach 58.7%.
+- **Splitting code by function helps here, but not everywhere.** On these files it adds 9 to 13 points in the top 5. On the 16 other files used for tuning, the top 5 changed by only -1 to +4 points, and the function on top was right less often.
 - **Adding word search to meaning search does not help here.** These questions are plain English. Word search is there for exact names and error codes, which this benchmark does not test.
-- Settings were chosen on the 16 tuning files. The 18 files above were scored twice, because a review found the first scoring rule too generous. Python 3.11.9, free local model (all-MiniLM-L6-v2).
+- **The names are not the reason.** Function chunks also store the function's name, which fixed chunks do not. In a separate check without the names, both searches together still reach 58.6%.
+- **What was left out:** 219 of the 721 documented functions, because their first line is very short, is repeated, or contains every word of the function's name.
+- Settings were chosen on the tuning files only. The 18 files were scored three times, because reviews found a scoring rule that was too generous and a few questions that gave the name away. Python 3.11.9, free local model (all-MiniLM-L6-v2).
 
 Repeat it with `python -m scripts.benchmark_retrieval`. It took 7 minutes on a busy M1 MacBook Air. The raw numbers are in [docs/results/retrieval.json](docs/results/retrieval.json).
 
@@ -75,7 +77,7 @@ Repeat it with `python -m scripts.benchmark_retrieval`. It took 7 minutes on a b
 
 | Command | What it does | API key |
 |---|---|---|
-| `python -m src.week4_hybrid_github.app` | Search a folder or a GitHub repository | none |
+| `python -m src.week4_hybrid_github.app` | Search a folder or a GitHub repository | none for a folder, a GitHub token for GitHub |
 | `python -m src.week4_hybrid_github.app -q "..." --synthesize` | Search, then write an answer | OpenAI |
 | `python -m src.week3_ast_rag.pipeline` | Compare function chunks with fixed-size chunks | none |
 | `python -m src.week2_standard_rag.pipeline --mode query --question "..."` | Search a text document | none, or OpenAI for a written answer |

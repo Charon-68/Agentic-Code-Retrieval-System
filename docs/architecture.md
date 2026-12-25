@@ -69,8 +69,7 @@ Purpose: improve retrieval quality through hybrid search.
 
 Approach:
 
-- GitHub repository ingestion
-- Local repository fallback
+- GitHub repository ingestion, or a local folder when no repository is set
 - Dense retrieval + BM25 fusion, with identifiers also indexed by the words inside them
 - Interactive querying
 
@@ -198,7 +197,6 @@ The system follows the following engineering principles:
 - Separation of indexing and reasoning
 - Reusable tool interfaces
 - Extensible workflow design
-- Event-driven orchestration
 - Scalable repository indexing
 
 These principles allow future agentic workflows to reuse the retrieval infrastructure without redesigning the underlying system.
