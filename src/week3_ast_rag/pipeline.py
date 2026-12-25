@@ -8,14 +8,15 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
-from llama_index.core import Settings, VectorStoreIndex
+from llama_index.core import VectorStoreIndex
 from llama_index.core.schema import BaseNode, MetadataMode
-from llama_index.embeddings.openai import OpenAIEmbedding
 
-from src.week1_foundations.config import is_openai_configured
+from src.week2_standard_rag.embedder import BaseEmbedder, create_embedder
 from src.week2_standard_rag.pipeline import FixedSizeCharacterSplitter
+from src.week3_ast_rag.embedding import LlamaIndexEmbedder
 from src.week3_ast_rag.parser import (
     DEFAULT_CODE_DIR,
+    hide_metadata,
     load_code_documents,
     parse_code_to_nodes,
     summarize_node_hierarchy,
@@ -28,27 +29,21 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def _configure_llama_index() -> None:
-    """Set global LlamaIndex embedding model from OpenAI."""
-    Settings.embed_model = OpenAIEmbedding(
-        model="text-embedding-3-small",
-        embed_batch_size=32,
-    )
-
-
 def build_ast_index(
     code_dir: Optional[Path] = None,
+    embedder: Optional[BaseEmbedder] = None,
 ) -> tuple[VectorStoreIndex, list[BaseNode]]:
     """Build a vector index from AST-parsed code nodes."""
     nodes = parse_code_to_nodes(code_dir=code_dir)
-    index = VectorStoreIndex(nodes, show_progress=True)
-    return index, nodes
+    embed_model = LlamaIndexEmbedder(embedder or create_embedder())
+    return VectorStoreIndex(nodes, embed_model=embed_model), nodes
 
 
 def build_flat_chunk_index(
     code_dir: Optional[Path] = None,
     chunk_size: int = 200,
     chunk_overlap: int = 20,
+    embedder: Optional[BaseEmbedder] = None,
 ) -> VectorStoreIndex:
     """
     Build a baseline index using Week 2's fixed-size character splitter.
@@ -80,7 +75,10 @@ def build_flat_chunk_index(
             )
 
     logger.info("Built %d flat character chunks from %s", len(nodes), target_dir)
-    return VectorStoreIndex(nodes, show_progress=True)
+    for node in nodes:
+        hide_metadata(node)
+    embed_model = LlamaIndexEmbedder(embedder or create_embedder())
+    return VectorStoreIndex(nodes, embed_model=embed_model)
 
 
 def query_index(
@@ -112,6 +110,7 @@ def compare_ast_vs_flat(
     queries: list[str],
     code_dir: Optional[Path] = None,
     flat_chunk_size: int = 200,
+    embedder: Optional[BaseEmbedder] = None,
 ) -> dict[str, Any]:
     """
     Run identical queries against AST and flat indexes.
@@ -119,14 +118,15 @@ def compare_ast_vs_flat(
     Demonstrates that AST parsing preserves semantic code blocks (classes,
     methods) while flat chunking often splits them across fragments.
     """
-    _configure_llama_index()
+    embedder = embedder or create_embedder()
     target = code_dir or DEFAULT_CODE_DIR
 
-    ast_index, ast_nodes = build_ast_index(code_dir=target)
+    ast_index, ast_nodes = build_ast_index(code_dir=target, embedder=embedder)
     flat_index = build_flat_chunk_index(
         code_dir=target,
         chunk_size=flat_chunk_size,
         chunk_overlap=20,
+        embedder=embedder,
     )
 
     comparison: dict[str, Any] = {
@@ -198,10 +198,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Character chunk size for flat baseline comparison",
     )
     args = parser.parse_args(argv)
-
-    if not is_openai_configured():
-        logger.error("OPENAI_API_KEY not configured. See .env.example")
-        return 1
 
     default_queries = [
         "RetryPolicy execute method with exponential backoff",

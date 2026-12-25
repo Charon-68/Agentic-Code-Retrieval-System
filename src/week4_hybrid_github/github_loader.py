@@ -6,10 +6,10 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 
 from dotenv import load_dotenv
-from llama_index.core import Document, SimpleDirectoryReader
+from llama_index.core import Document
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,7 @@ load_dotenv()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_FALLBACK = PROJECT_ROOT / "sample_repo"
+SKIPPED_FOLDERS = {"__pycache__", "node_modules", "venv", "env", "build", "dist"}
 
 
 @dataclass(frozen=True)
@@ -52,26 +53,16 @@ def load_documents_from_github(config: GitHubRepoConfig) -> list[Document]:
 
     Raises if the token is missing or the API call fails.
     """
-    from llama_index.readers.github import GithubRepositoryReader, GithubRepositoryReaderRepoCfg
+    from llama_index.readers.github import GithubClient, GithubRepositoryReader
 
     if not config.github_token:
-        raise ValueError("GITHUB_TOKEN is required for remote GitHub ingestion")
+        raise ValueError("GITHUB_TOKEN is required to read a GitHub repository")
 
-    logger.info(
-        "Loading GitHub repo %s/%s (branch=%s)",
-        config.owner,
-        config.repo,
-        config.branch,
-    )
-
-    github_client = GithubRepositoryReader(
-        github_token=config.github_token,
-        verbose=True,
-    )
-
-    repo_cfg = GithubRepositoryReaderRepoCfg(
-        repo=config.repo,
+    logger.info("Loading %s/%s (branch=%s)", config.owner, config.repo, config.branch)
+    reader = GithubRepositoryReader(
+        github_client=GithubClient(github_token=config.github_token),
         owner=config.owner,
+        repo=config.repo,
         filter_file_extensions=(
             [".py", ".md", ".txt", ".yaml", ".yml", ".json"],
             GithubRepositoryReader.FilterType.INCLUDE,
@@ -81,27 +72,27 @@ def load_documents_from_github(config: GitHubRepoConfig) -> list[Document]:
             GithubRepositoryReader.FilterType.EXCLUDE,
         ),
     )
-
-    documents = github_client.load_data(repo_cfg)
+    documents = reader.load_data(branch=config.branch)
     logger.info("Loaded %d documents from GitHub", len(documents))
     return documents
 
 
 def load_documents_from_local(
     directory: Path = DEFAULT_LOCAL_FALLBACK,
-    extensions: Optional[list[str]] = None,
+    extensions: Sequence[str] = (".py", ".md", ".txt"),
 ) -> list[Document]:
-    """Load source files from a local directory as LlamaIndex Documents."""
-    if not directory.exists():
-        raise FileNotFoundError(f"Local fallback directory not found: {directory}")
+    """Load source files from a local directory, with paths relative to it."""
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Not a folder: {directory}")
 
-    ext = extensions or [".py", ".md", ".txt"]
-    reader = SimpleDirectoryReader(
-        input_dir=str(directory),
-        required_exts=ext,
-        recursive=True,
-    )
-    documents = reader.load_data()
+    documents = []
+    for path in sorted(directory.rglob("*")):
+        relative = path.relative_to(directory)
+        skipped = any(part.startswith(".") or part in SKIPPED_FOLDERS for part in relative.parts)
+        if skipped or path.suffix not in extensions or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        documents.append(Document(text=text, metadata={"file_path": relative.as_posix()}))
     logger.info("Loaded %d documents from local path %s", len(documents), directory)
     return documents
 
@@ -111,28 +102,19 @@ def load_repository_documents(
     local_fallback: Path = DEFAULT_LOCAL_FALLBACK,
 ) -> tuple[list[Document], str]:
     """
-    Load repository documents from GitHub or fall back to local sample_repo.
+    Load the configured GitHub repository, or a local folder when none is configured.
+
+    A GitHub repository that cannot be read is an error. Searching some other code
+    instead would give answers about the wrong project.
 
     Returns (documents, source_description).
     """
     cfg = config or GitHubRepoConfig.from_env()
+    if cfg is None:
+        return load_documents_from_local(local_fallback), f"local:{local_fallback}"
 
-    if cfg and cfg.is_authenticated:
-        try:
-            documents = load_documents_from_github(cfg)
-            source = f"github:{cfg.owner}/{cfg.repo}@{cfg.branch}"
-            return documents, source
-        except Exception as exc:
-            logger.warning(
-                "GitHub ingestion failed (%s). Falling back to local: %s",
-                exc,
-                local_fallback,
-            )
-    else:
-        logger.info(
-            "No valid GitHub token or repo config. Using local fallback: %s",
-            local_fallback,
-        )
-
-    documents = load_documents_from_local(local_fallback)
-    return documents, f"local:{local_fallback}"
+    try:
+        documents = load_documents_from_github(cfg)
+    except Exception as error:
+        raise RuntimeError(f"Could not read GitHub repo {cfg.owner}/{cfg.repo}: {error}") from error
+    return documents, f"github:{cfg.owner}/{cfg.repo}@{cfg.branch}"

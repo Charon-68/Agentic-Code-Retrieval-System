@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from llama_index.core import Document
+from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.schema import BaseNode, MetadataMode, TextNode
 
 
@@ -21,7 +22,8 @@ def _load_code_hierarchy_parser_class():
     except Exception:
         module_path = None
         for base in sys.path:
-            candidate = Path(base) / "llama_index" / "packs" / "code_hierarchy" / "code_hierarchy.py"
+            package = Path(base) / "llama_index" / "packs" / "code_hierarchy"
+            candidate = package / "code_hierarchy.py"
             if candidate.exists():
                 module_path = candidate
                 break
@@ -29,7 +31,7 @@ def _load_code_hierarchy_parser_class():
             raise
         spec = importlib.util.spec_from_file_location(module_name, module_path)
         if spec is None or spec.loader is None:
-            raise ImportError(f"Unable to load parser module from {module_path}")
+            raise ImportError(f"Unable to load parser module from {module_path}") from None
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         spec.loader.exec_module(module)
@@ -135,6 +137,24 @@ def parse_documents(documents: list[Document], language: str = "python") -> list
         for node in parsed:
             _describe(node, source)
         nodes.extend(parsed)
+    return nodes
+
+
+def split_documents(documents: list[Document]) -> list[BaseNode]:
+    """Python files by class and function, every other file by passage."""
+    code = [d for d in documents if d.metadata["file_path"].endswith(".py")]
+    nodes = parse_documents(code)
+    splitter = SentenceSplitter(chunk_size=256, chunk_overlap=32)
+    for document in documents:
+        if document in code or not document.text.strip():
+            continue
+        for node in splitter.get_nodes_from_documents([document]):
+            start = node.start_char_idx or 0
+            end = node.end_char_idx or len(document.text)
+            node.metadata["start_line"] = document.text.count("\n", 0, start) + 1
+            node.metadata["end_line"] = document.text.count("\n", 0, end) + 1
+            hide_metadata(node)
+            nodes.append(node)
     return nodes
 
 

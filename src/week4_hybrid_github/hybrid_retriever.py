@@ -6,15 +6,20 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from llama_index.core import Settings, VectorStoreIndex
+from llama_index.core import VectorStoreIndex
 from llama_index.core.indices.vector_store.retrievers import VectorIndexRetriever
+from llama_index.core.llms import MockLLM
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.response_synthesizers import get_response_synthesizer
 from llama_index.core.retrievers import QueryFusionRetriever
-from llama_index.core.schema import Document, NodeWithScore
-from llama_index.embeddings.openai import OpenAIEmbedding
+from llama_index.core.schema import BaseNode, Document, NodeWithScore, QueryBundle
 from llama_index.llms.openai import OpenAI as LlamaOpenAI
 from llama_index.retrievers.bm25 import BM25Retriever
+
+from src.week1_foundations.config import get_settings
+from src.week2_standard_rag.embedder import BaseEmbedder, create_embedder
+from src.week3_ast_rag.embedding import LlamaIndexEmbedder
+from src.week3_ast_rag.parser import split_documents
 
 logger = logging.getLogger(__name__)
 
@@ -27,16 +32,17 @@ class HybridSearchConfig:
     bm25_top_k: int = 5
     fusion_top_k: int = 5
     fusion_mode: str = "reciprocal_rerank"
-    similarity_threshold: float = 0.0
 
 
-def configure_llama_index_settings(
-    embedding_model: str = "text-embedding-3-small",
-    llm_model: str = "gpt-4o-mini",
-) -> None:
-    """Configure global LlamaIndex embedding and LLM models."""
-    Settings.embed_model = OpenAIEmbedding(model=embedding_model)
-    Settings.llm = LlamaOpenAI(model=llm_model, temperature=0.0)
+class KeywordRetriever(BM25Retriever):
+    """BM25 that leaves out chunks sharing no word with the query.
+
+    BM25Retriever always returns k chunks, and rank fusion looks only at the order, so
+    chunks with a score of zero would push real matches down.
+    """
+
+    def _retrieve(self, query_bundle: QueryBundle) -> list[NodeWithScore]:
+        return [node for node in super()._retrieve(query_bundle) if node.score > 0]
 
 
 class HybridRetriever:
@@ -44,44 +50,40 @@ class HybridRetriever:
     Combines dense vector search with sparse BM25 lexical matching.
 
     Fusion retriever merges ranked results so exact keyword matches (error codes,
-    class/method names) surface alongside semantically similar chunks.
+    class/method names) surface alongside semantically similar chunks. Python code is
+    indexed by class and function, so every result is a whole one with its line numbers.
     """
 
     def __init__(
         self,
         documents: list[Document],
         config: Optional[HybridSearchConfig] = None,
+        embedder: Optional[BaseEmbedder] = None,
     ) -> None:
         self.config = config or HybridSearchConfig()
         self.documents = documents
+        self.nodes: list[BaseNode] = split_documents(documents)
+        if not self.nodes:
+            raise ValueError("There is no text to index in these documents")
 
-        configure_llama_index_settings()
-        self._index = VectorStoreIndex.from_documents(documents, show_progress=True)
-        self._vector_retriever = VectorIndexRetriever(
-            index=self._index,
-            similarity_top_k=self.config.vector_top_k,
+        self._index = VectorStoreIndex(
+            self.nodes, embed_model=LlamaIndexEmbedder(embedder or create_embedder())
         )
-        self._bm25_retriever = BM25Retriever.from_defaults(
-            index=self._index,
-            similarity_top_k=self.config.bm25_top_k,
+        self._vector_retriever = VectorIndexRetriever(
+            index=self._index, similarity_top_k=self.config.vector_top_k
+        )
+        self._bm25_retriever = KeywordRetriever.from_defaults(
+            nodes=self.nodes, similarity_top_k=min(self.config.bm25_top_k, len(self.nodes))
         )
         self._fusion_retriever = QueryFusionRetriever(
             retrievers=[self._vector_retriever, self._bm25_retriever],
+            llm=MockLLM(),  # only used to rewrite queries, which num_queries=1 turns off
             similarity_top_k=self.config.fusion_top_k,
             num_queries=1,
             mode=self.config.fusion_mode,
             use_async=False,
         )
-        self._query_engine = RetrieverQueryEngine(
-            retriever=self._fusion_retriever,
-            response_synthesizer=get_response_synthesizer(),
-        )
-        logger.info(
-            "HybridRetriever ready | vector_k=%d bm25_k=%d fusion_k=%d",
-            self.config.vector_top_k,
-            self.config.bm25_top_k,
-            self.config.fusion_top_k,
-        )
+        logger.info("HybridRetriever ready with %d chunks", len(self.nodes))
 
     @property
     def index(self) -> VectorStoreIndex:
@@ -89,14 +91,27 @@ class HybridRetriever:
 
     def retrieve(self, query: str, top_k: Optional[int] = None) -> list[NodeWithScore]:
         """Run hybrid fusion retrieval without LLM synthesis."""
-        k = top_k or self.config.fusion_top_k
+        k = min(top_k or self.config.fusion_top_k, len(self.nodes))
+        self._vector_retriever.similarity_top_k = max(k, self.config.vector_top_k)
+        self._bm25_retriever.similarity_top_k = min(
+            max(k, self.config.bm25_top_k), len(self.nodes)
+        )
         self._fusion_retriever.similarity_top_k = k
         return self._fusion_retriever.retrieve(query)
 
     def query(self, query: str) -> str:
-        """Run full hybrid RAG query with LLM answer synthesis."""
-        response = self._query_engine.query(query)
-        return str(response)
+        """Run full hybrid RAG query with LLM answer synthesis. Needs an OpenAI key."""
+        settings = get_settings()
+        if not settings.openai_api_key:
+            raise ValueError("Writing an answer needs OPENAI_API_KEY. See .env.example")
+        llm = LlamaOpenAI(
+            model=settings.openai_model, temperature=0.0, api_key=settings.openai_api_key
+        )
+        engine = RetrieverQueryEngine(
+            retriever=self._fusion_retriever,
+            response_synthesizer=get_response_synthesizer(llm=llm),
+        )
+        return str(engine.query(query))
 
     def retrieve_with_references(
         self,

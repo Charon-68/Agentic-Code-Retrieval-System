@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Optional
 
 from src.week1_foundations.config import is_openai_configured
+from src.week2_standard_rag.embedder import BaseEmbedder, create_embedder
 from src.week4_hybrid_github.github_loader import (
-    DEFAULT_LOCAL_FALLBACK,
     GitHubRepoConfig,
+    load_documents_from_local,
     load_repository_documents,
 )
 from src.week4_hybrid_github.hybrid_retriever import HybridRetriever, HybridSearchConfig
@@ -80,7 +81,9 @@ class CodebaseSearchApp:
         results = self.retriever.retrieve_with_references(query, top_k=top_k)
         print(format_results(results))
 
-        if synthesize and is_openai_configured():
+        if synthesize and not is_openai_configured():
+            print("\n--synthesize needs OPENAI_API_KEY. The search results above do not.")
+        elif synthesize:
             print("\n💡 Synthesized Answer:")
             print("─" * 60)
             answer = self.retriever.query(query)
@@ -117,18 +120,19 @@ class CodebaseSearchApp:
 
 def build_app(
     github_config: Optional[GitHubRepoConfig] = None,
-    local_fallback: Path = DEFAULT_LOCAL_FALLBACK,
+    local_dir: Optional[Path] = None,
     search_config: Optional[HybridSearchConfig] = None,
+    embedder: Optional[BaseEmbedder] = None,
 ) -> CodebaseSearchApp:
     """Load documents and construct the search application."""
-    documents, source = load_repository_documents(
-        config=github_config,
-        local_fallback=local_fallback,
-    )
+    if local_dir:
+        documents, source = load_documents_from_local(local_dir), f"local:{local_dir}"
+    else:
+        documents, source = load_repository_documents(config=github_config)
     if not documents:
         raise RuntimeError("No documents loaded for indexing")
 
-    retriever = HybridRetriever(documents=documents, config=search_config)
+    retriever = HybridRetriever(documents=documents, config=search_config, embedder=embedder)
     return CodebaseSearchApp(retriever=retriever, source=source)
 
 
@@ -162,17 +166,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--local-dir",
         type=Path,
-        default=DEFAULT_LOCAL_FALLBACK,
-        help="Local directory fallback when GitHub is unavailable",
+        help="Folder to search (default: the GitHub repo in .env, or the bundled sample)",
+    )
+    parser.add_argument(
+        "--local-embeddings",
+        action="store_true",
+        help="Use the free local model even when OPENAI_API_KEY is set",
     )
     args = parser.parse_args(argv)
 
-    if not is_openai_configured():
-        logger.error("OPENAI_API_KEY not configured. See .env.example")
-        return 1
-
     try:
-        app = build_app(local_fallback=args.local_dir)
+        embedder = create_embedder(prefer_local=args.local_embeddings)
+        app = build_app(local_dir=args.local_dir, embedder=embedder)
     except Exception as exc:
         logger.error("Failed to initialize app: %s", exc)
         return 1

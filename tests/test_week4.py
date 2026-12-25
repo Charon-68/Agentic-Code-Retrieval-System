@@ -1,0 +1,114 @@
+import base64
+from types import SimpleNamespace
+
+import pytest
+from llama_index.readers.github.repository.github_client import GitBlobResponseModel
+
+from src.week4_hybrid_github import app, github_loader
+from src.week4_hybrid_github.github_loader import GitHubRepoConfig, load_repository_documents
+from src.week4_hybrid_github.hybrid_retriever import HybridRetriever
+
+FILES = {"pkg/a.py": "def hello():\n    return 1\n", "README.md": "# Hi\n", "tests/t.py": "x = 1\n",
+         "logo.png": "no"}
+
+
+class FakeGithubClient:
+    """Stands in for the network only. The real GithubRepositoryReader does the rest."""
+
+    branches: list = []
+
+    def __init__(self, github_token, **_):
+        self.token = github_token
+
+    async def get_branch(self, owner, repo, branch=None, branch_name=None, **_):
+        self.branches.append((owner, repo, branch or branch_name))
+        tree = SimpleNamespace(sha="")
+        return SimpleNamespace(commit=SimpleNamespace(commit=SimpleNamespace(tree=tree)))
+
+    async def get_tree(self, owner, repo, tree_sha, **_):
+        entries = {}
+        for path in FILES:
+            if path.startswith(tree_sha):
+                name, *rest = path[len(tree_sha):].split("/")
+                kind = "tree" if rest else "blob"
+                sha = tree_sha + name + ("/" if rest else "")
+                entries[name] = SimpleNamespace(path=name, type=kind, sha=sha, size=10, url="")
+        return SimpleNamespace(tree=list(entries.values()), sha=tree_sha, truncated=False)
+
+    async def get_blob(self, owner, repo, file_sha, **_):
+        content = base64.b64encode(FILES[file_sha].encode()).decode()
+        return GitBlobResponseModel(content, "base64", url="", sha=file_sha, size=10, node_id="")
+
+
+@pytest.fixture
+def github(monkeypatch):
+    monkeypatch.setattr("llama_index.readers.github.GithubClient", FakeGithubClient)
+    FakeGithubClient.branches = []
+    return FakeGithubClient
+
+
+def test_github_files_are_loaded_from_the_chosen_branch(github):
+    config = GitHubRepoConfig("someone", "project", branch="dev", github_token="t")
+    documents, source = load_repository_documents(config)
+    assert {d.metadata["file_path"]: d.text for d in documents} == {
+        "pkg/a.py": FILES["pkg/a.py"], "README.md": FILES["README.md"],
+    }
+    assert github.branches == [("someone", "project", "dev")]
+    assert source == "github:someone/project@dev"
+
+
+def test_a_failing_github_repo_is_an_error_not_a_different_repo(monkeypatch):
+    def broken(_):
+        raise ConnectionError("rate limit")
+
+    monkeypatch.setattr(github_loader, "load_documents_from_github", broken)
+    with pytest.raises(RuntimeError, match="someone/project.*rate limit"):
+        load_repository_documents(GitHubRepoConfig("someone", "project", github_token="t"))
+
+
+def test_a_github_repo_without_a_token_is_an_error(monkeypatch):
+    monkeypatch.setenv("GITHUB_REPO_OWNER", "someone")
+    monkeypatch.setenv("GITHUB_REPO_NAME", "project")
+    with pytest.raises(RuntimeError, match="GITHUB_TOKEN"):
+        load_repository_documents()
+
+
+def test_local_files_have_paths_relative_to_the_repo():
+    documents, _ = load_repository_documents()
+    assert {d.metadata["file_path"] for d in documents} == {
+        "__init__.py", "connection.py", "utils.py",
+    }
+
+
+@pytest.fixture
+def retriever(embedder):
+    return HybridRetriever(load_repository_documents()[0], embedder=embedder)
+
+
+@pytest.mark.parametrize(
+    ("query", "reference", "scope"),
+    [
+        ("compute_delay", "connection.py:56-59", "RetryPolicy.compute_delay"),
+        ("ERROR_CODE_INVALID_CONFIG missing keys", "utils.py:31-40", "validate_config"),
+    ],
+)
+def test_search_points_at_the_function_with_its_lines(retriever, query, reference, scope):
+    top = retriever.retrieve_with_references(query, top_k=3)[0]
+    assert (top["line_reference"], top["scope_path"]) == (reference, scope)
+
+
+def test_top_k_is_honoured_beyond_the_default_and_beyond_the_corpus(retriever):
+    assert len(retriever.retrieve("retry connection", top_k=9)) == 9
+    assert len(retriever.retrieve("retry connection", top_k=500)) == len(retriever.nodes)
+
+
+def test_synthesis_without_a_key_says_which_key_is_missing(retriever):
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        retriever.query("How does RetryPolicy work?")
+
+
+def test_command_line_search_works_without_a_key(monkeypatch, embedder, capsys):
+    monkeypatch.setattr(app, "create_embedder", lambda prefer_local=False: embedder)
+    assert app.main(["-q", "compute_delay", "--top-k", "1", "--synthesize"]) == 0
+    printed = capsys.readouterr().out
+    assert "connection.py:56-59" in printed and "OPENAI_API_KEY" in printed
