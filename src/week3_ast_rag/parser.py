@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import logging
 import re
@@ -90,18 +91,36 @@ def create_code_hierarchy_parser(language: str = "python") -> CodeHierarchyNodeP
     return CodeHierarchyNodeParser(language=language, chunk_min_characters=0)
 
 
-def _describe(node: BaseNode, source: bytes) -> None:
-    """Add scope and line numbers to a parsed node, and tidy its text."""
+def _first_decorators(source: str) -> dict[int, int]:
+    """The line of each decorated Python class or function -> the line of its first decorator."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return {}
+    kinds = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    return {
+        node.lineno: node.decorator_list[0].lineno
+        for node in ast.walk(tree)
+        if isinstance(node, kinds) and node.decorator_list
+    }
+
+
+def _describe(node: BaseNode, source: bytes, decorators: dict[int, int]) -> None:
+    """Add scope, decorators and line numbers to a parsed node, and tidy its text."""
     meta = node.metadata
     names = [scope["name"] for scope in meta.pop("inclusive_scopes", [])]
     start, end = meta.pop("start_byte"), meta.pop("end_byte")
     meta["scope_path"] = ".".join(names) or None
     meta["parent_hierarchy"] = ".".join(names[:-1]) or None
     meta["hierarchy_level"] = len(names)
-    meta["start_line"] = source.count(b"\n", 0, start) + 1
-    meta["end_line"] = source.count(b"\n", 0, end) + 1
+    line = source.count(b"\n", 0, start) + 1
+    meta["end_line"] = line + source[start:end].rstrip().count(b"\n")
     # The parser marks each body it left out with a random node id, which is noise for search.
-    node.set_content(re.sub(r"# Code replaced for brevity\. See node_id \S+", "...", node.text))
+    text = re.sub(r"# Code replaced for brevity\. See node_id \S+", "...", node.text)
+    # It also leaves decorators such as @app.route("/login") out of the function they belong to.
+    meta["start_line"] = decorators.get(line, line) if names else line
+    above = source.split(b"\n")[meta["start_line"] - 1 : line - 1]
+    node.set_content(b"".join(part + b"\n" for part in above).decode() + text)
     hide_metadata(node)
 
 
@@ -129,13 +148,14 @@ def parse_documents(documents: list[Document], language: str = "python") -> list
             continue
         try:
             parsed = create_code_hierarchy_parser(language).get_nodes_from_documents([document])
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             logger.warning("%s kept whole: %s", document.metadata.get("file_path"), error)
             nodes.append(_whole_file(document))
             continue
         source = document.text.encode("utf-8")
+        decorators = _first_decorators(document.text) if language == "python" else {}
         for node in parsed:
-            _describe(node, source)
+            _describe(node, source, decorators)
         nodes.extend(parsed)
     return nodes
 

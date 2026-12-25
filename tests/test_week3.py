@@ -1,5 +1,7 @@
 import ast
 
+from llama_index.core.schema import MetadataMode
+
 from src.week3_ast_rag.parser import (
     DEFAULT_CODE_DIR,
     parse_code_to_nodes,
@@ -15,7 +17,8 @@ def definitions(source: str) -> set[tuple[str, int, int]]:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 path = [*scope, child.name]
-                found.add((".".join(path), child.lineno, child.end_lineno))
+                first = min([child.lineno, *(d.lineno for d in child.decorator_list)])
+                found.add((".".join(path), first, child.end_lineno))
                 walk(child, path)
             else:
                 walk(child, scope)
@@ -68,4 +71,35 @@ def test_a_file_that_is_not_valid_python_is_still_searchable(tmp_path):
     (tmp_path / "empty.py").write_text("")
     nodes = parse_code_to_nodes(tmp_path)
     assert {n.metadata["file_path"] for n in nodes} == {"old.py", "good.py"}
-    assert all(n.metadata["start_line"] >= 1 for n in nodes)
+    old = next(n for n in nodes if n.metadata["file_path"] == "old.py")
+    assert (old.metadata["start_line"], old.metadata["end_line"]) == (1, 2)
+
+
+def test_a_file_too_deeply_nested_to_parse_does_not_stop_the_search(tmp_path):
+    (tmp_path / "chain.py").write_text("query = table" + ".filter(1)" * 3000 + "\n")
+    (tmp_path / "good.py").write_text("def fine():\n    return 1\n")
+    found = {n.metadata["file_path"] for n in parse_code_to_nodes(tmp_path)}
+    assert found == {"chain.py", "good.py"}
+
+
+def test_a_function_keeps_its_decorators(tmp_path):
+    (tmp_path / "web.py").write_text(
+        'import app\n\n\n@app.route("/login")\n@app.cached\ndef sign_in():\n    return 1\n'
+    )
+    node = next(n for n in parse_code_to_nodes(tmp_path) if n.metadata["scope_path"] == "sign_in")
+    assert node.text.startswith('@app.route("/login")\n@app.cached\ndef sign_in():')
+    assert (node.metadata["start_line"], node.metadata["end_line"]) == (4, 7)
+
+
+def test_the_outline_of_a_file_ends_at_its_last_line():
+    source = (DEFAULT_CODE_DIR / "connection.py").read_text()
+    outline = next(n for n in parse_code_to_nodes()
+                   if n.metadata["file_path"] == "connection.py" and not n.metadata["scope_path"])
+    assert outline.metadata["end_line"] == len(source.splitlines())
+
+
+def test_folders_on_this_computer_are_not_sent_to_the_embedding_model(tmp_path):
+    (tmp_path / "a.py").write_text("def fine():\n    return 1\n")
+    for node in parse_code_to_nodes(tmp_path):
+        assert str(tmp_path) not in node.get_content(MetadataMode.EMBED)
+        assert "a.py" in node.get_content(MetadataMode.EMBED)
