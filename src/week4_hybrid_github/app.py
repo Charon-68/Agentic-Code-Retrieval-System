@@ -19,9 +19,10 @@ from src.week4_hybrid_github.github_loader import (
 from src.week4_hybrid_github.hybrid_retriever import HybridRetriever, HybridSearchConfig
 
 logging.basicConfig(
-    level=logging.INFO,
+    level=logging.WARNING,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
+logging.getLogger("bm25s").setLevel(logging.WARNING)  # It turns on its own debug output.
 logger = logging.getLogger(__name__)
 
 BANNER = """
@@ -40,23 +41,22 @@ EXAMPLE_QUERIES = [
 ]
 
 
-def format_results(results: list[dict], max_preview: int = 400) -> str:
+def format_results(results: list[dict], max_lines: int = 12) -> str:
     """Format retrieval results for terminal output."""
     if not results:
         return "  (no results)"
 
     lines: list[str] = []
     for item in results:
-        preview = item["text"][:max_preview]
-        if len(item["text"]) > max_preview:
-            preview += "..."
-
+        code = item["text"].splitlines()
         lines.append(f"\n  [{item['rank']}] score={item['score']} | {item['line_reference']}")
         if item.get("scope_path"):
             lines.append(f"      scope: {item['scope_path']}")
         lines.append("      ─────────────────────────────────────")
-        for line in preview.splitlines():
-            lines.append(f"      {line}")
+        lines += [f"      {line}" for line in code[:max_lines]]
+        if len(code) > max_lines:
+            left = len(code) - max_lines
+            lines.append(f"      … {left} more line{'s' if left > 1 else ''}")
 
     return "\n".join(lines)
 

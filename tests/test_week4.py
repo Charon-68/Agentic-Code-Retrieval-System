@@ -1,4 +1,6 @@
 import base64
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -143,3 +145,23 @@ def test_keyword_search_finds_a_function_by_the_words_in_its_name(retriever):
 
 def test_keyword_search_returns_nothing_when_no_word_matches(retriever):
     assert retriever.retrieve("zebra umbrella", mode="keyword") == []
+
+
+def test_previews_end_at_a_whole_line_and_say_how_much_is_left():
+    hit = {"rank": 1, "score": 0.03, "line_reference": "m.py:1-14", "scope_path": "f",
+           "text": "\n".join(f"line_{n} = {n}" for n in range(1, 15))}
+    shown = app.format_results([hit], max_lines=12).splitlines()
+    assert shown[-2].strip() == "line_12 = 12"
+    assert shown[-1].strip() == "… 2 more lines"
+    assert "more line" not in app.format_results([hit], max_lines=14)
+
+
+def test_search_prints_results_without_log_lines():
+    code = (
+        "import logging, src.week4_hybrid_github.app;"
+        "logging.getLogger('bm25s').debug('noise'); logging.getLogger('src').info('noise');"
+        "logging.getLogger('src').warning('problem')"
+    )
+    done = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True,
+                          text=True, check=True)
+    assert "noise" not in done.stderr and "problem" in done.stderr
