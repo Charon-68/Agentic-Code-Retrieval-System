@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
 
 from llama_index.core import Document
-from llama_index.core.schema import BaseNode, MetadataMode
-from llama_index.core.utils import get_tokenizer
+from llama_index.core.schema import BaseNode, MetadataMode, TextNode
 
 
 def _load_code_hierarchy_parser_class():
@@ -73,49 +73,82 @@ def load_code_documents(code_dir: Path) -> list[Document]:
     return documents
 
 
-def create_code_hierarchy_parser(
-    language: str = "python",
-    max_chars: int = 1500,
-) -> CodeHierarchyNodeParser:
+def create_code_hierarchy_parser(language: str = "python") -> CodeHierarchyNodeParser:
     """
     Initialize CodeHierarchyNodeParser for the target language.
 
-    The parser preserves class/function boundaries and parent-child
-    relationships in the AST hierarchy metadata.
+    Every class, method and function becomes its own node. A class node keeps its
+    signatures, with the bodies left out because they have nodes of their own.
     """
     if language not in SUPPORTED_LANGUAGES:
         raise ValueError(
-            f"Unsupported language '{language}'. Choose from: {SUPPORTED_LANGUAGES}"
+            f"Unsupported language '{language}'. Choose from: {sorted(SUPPORTED_LANGUAGES)}"
         )
+    # chunk_min_characters=0 keeps one-line functions as chunks of their own.
+    return CodeHierarchyNodeParser(language=language, chunk_min_characters=0)
 
-    parser = CodeHierarchyNodeParser.from_defaults(
-        language=language,
-        max_chars=max_chars,
-        tokenizer=get_tokenizer(),
-    )
-    logger.info(
-        "Created CodeHierarchyNodeParser language=%s max_chars=%d",
-        language,
-        max_chars,
-    )
-    return parser
+
+def _describe(node: BaseNode, source: bytes) -> None:
+    """Add scope and line numbers to a parsed node, and tidy its text."""
+    meta = node.metadata
+    names = [scope["name"] for scope in meta.pop("inclusive_scopes", [])]
+    start, end = meta.pop("start_byte"), meta.pop("end_byte")
+    meta["scope_path"] = ".".join(names) or None
+    meta["parent_hierarchy"] = ".".join(names[:-1]) or None
+    meta["hierarchy_level"] = len(names)
+    meta["start_line"] = source.count(b"\n", 0, start) + 1
+    meta["end_line"] = source.count(b"\n", 0, end) + 1
+    # The parser marks each body it left out with a random node id, which is noise for search.
+    node.set_content(re.sub(r"# Code replaced for brevity\. See node_id \S+", "...", node.text))
+    hide_metadata(node)
+
+
+def hide_metadata(node: BaseNode) -> None:
+    """Let models see only the file and the scope, not line numbers or local folders."""
+    hidden = [key for key in node.metadata if key not in ("file_path", "scope_path")]
+    node.excluded_embed_metadata_keys = hidden
+    node.excluded_llm_metadata_keys = hidden
+
+
+def _whole_file(document: Document) -> TextNode:
+    """One node for a file that cannot be parsed."""
+    meta = {**document.metadata, "scope_path": None, "parent_hierarchy": None}
+    meta |= {"hierarchy_level": 0, "start_line": 1, "end_line": len(document.text.splitlines())}
+    node = TextNode(text=document.text, metadata=meta)
+    hide_metadata(node)
+    return node
+
+
+def parse_documents(documents: list[Document], language: str = "python") -> list[BaseNode]:
+    """Split source files into one node per class, method and function."""
+    nodes: list[BaseNode] = []
+    for document in documents:
+        if not document.text.strip():
+            continue
+        try:
+            parsed = create_code_hierarchy_parser(language).get_nodes_from_documents([document])
+        except ValueError as error:
+            logger.warning("%s kept whole: %s", document.metadata.get("file_path"), error)
+            nodes.append(_whole_file(document))
+            continue
+        source = document.text.encode("utf-8")
+        for node in parsed:
+            _describe(node, source)
+        nodes.extend(parsed)
+    return nodes
 
 
 def parse_code_to_nodes(
     code_dir: Optional[Path] = None,
     language: str = "python",
-    max_chars: int = 1500,
 ) -> list[BaseNode]:
     """
     Parse all Python files in code_dir into AST-aware semantic nodes.
 
-    Each node carries hierarchy metadata linking children to parent scopes
-    (e.g., methods inside classes).
+    Each node carries its scope (such as RetryPolicy.execute) and its line numbers.
     """
     target_dir = code_dir or DEFAULT_CODE_DIR
-    documents = load_code_documents(target_dir)
-    parser = create_code_hierarchy_parser(language=language, max_chars=max_chars)
-    nodes = parser.get_nodes_from_documents(documents)
+    nodes = parse_documents(load_code_documents(target_dir), language)
     logger.info("Parsed %d AST-aware nodes from %s", len(nodes), target_dir)
     return nodes
 
@@ -133,6 +166,8 @@ def summarize_node_hierarchy(nodes: list[BaseNode]) -> list[dict[str, Any]]:
                 "hierarchy_level": meta.get("hierarchy_level"),
                 "parent_hierarchy": meta.get("parent_hierarchy"),
                 "scope_path": meta.get("scope_path"),
+                "start_line": meta.get("start_line"),
+                "end_line": meta.get("end_line"),
                 "char_count": len(node.get_content(metadata_mode=MetadataMode.NONE)),
                 "preview": node.get_content(metadata_mode=MetadataMode.NONE)[:120],
             }

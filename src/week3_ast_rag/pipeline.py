@@ -38,10 +38,9 @@ def _configure_llama_index() -> None:
 
 def build_ast_index(
     code_dir: Optional[Path] = None,
-    max_chars: int = 1500,
 ) -> tuple[VectorStoreIndex, list[BaseNode]]:
     """Build a vector index from AST-parsed code nodes."""
-    nodes = parse_code_to_nodes(code_dir=code_dir, max_chars=max_chars)
+    nodes = parse_code_to_nodes(code_dir=code_dir)
     index = VectorStoreIndex(nodes, show_progress=True)
     return index, nodes
 
