@@ -6,7 +6,7 @@ from llama_index.readers.github.repository.github_client import GitBlobResponseM
 
 from src.week4_hybrid_github import app, github_loader
 from src.week4_hybrid_github.github_loader import GitHubRepoConfig, load_repository_documents
-from src.week4_hybrid_github.hybrid_retriever import HybridRetriever
+from src.week4_hybrid_github.hybrid_retriever import HybridRetriever, split_identifiers
 
 FILES = {"pkg/a.py": "def hello():\n    return 1\n", "README.md": "# Hi\n", "tests/t.py": "x = 1\n",
          "logo.png": "no"}
@@ -119,3 +119,27 @@ def test_an_empty_branch_line_in_the_env_file_means_main(monkeypatch):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("GITHUB_BRANCH", "")
     assert GitHubRepoConfig.from_env().branch == "main"
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("retry_with_backoff", "retry_with_backoff retry with backoff"),
+        ("RetryPolicy", "RetryPolicy Retry Policy"),
+        ("parseHTTPResponse2", "parseHTTPResponse2 parse HTTP Response 2"),
+        ("ERR_CONN_002", "ERR_CONN_002 ERR CONN 002"),
+        ("plain words stay", "plain words stay"),
+    ],
+)
+def test_identifiers_are_also_indexed_by_their_words(text, words):
+    assert split_identifiers(text) == words
+
+
+def test_keyword_search_finds_a_function_by_the_words_in_its_name(retriever):
+    top = retriever.retrieve("validating the config", mode="keyword")[0].node
+    assert top.metadata["scope_path"] == "validate_config"
+    assert "validate_config" in top.text and "validate config" not in top.text
+
+
+def test_keyword_search_returns_nothing_when_no_word_matches(retriever):
+    assert retriever.retrieve("zebra umbrella", mode="keyword") == []

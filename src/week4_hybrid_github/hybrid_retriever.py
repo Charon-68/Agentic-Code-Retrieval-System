@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -11,8 +12,15 @@ from llama_index.core.indices.vector_store.retrievers import VectorIndexRetrieve
 from llama_index.core.llms import MockLLM
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.response_synthesizers import get_response_synthesizer
-from llama_index.core.retrievers import QueryFusionRetriever
-from llama_index.core.schema import BaseNode, Document, NodeWithScore, QueryBundle
+from llama_index.core.retrievers import BaseRetriever, QueryFusionRetriever
+from llama_index.core.schema import (
+    BaseNode,
+    Document,
+    MetadataMode,
+    NodeWithScore,
+    QueryBundle,
+    TextNode,
+)
 from llama_index.llms.openai import OpenAI as LlamaOpenAI
 from llama_index.retrievers.bm25 import BM25Retriever
 
@@ -34,15 +42,51 @@ class HybridSearchConfig:
     fusion_mode: str = "reciprocal_rerank"
 
 
-class KeywordRetriever(BM25Retriever):
-    """BM25 that leaves out chunks sharing no word with the query.
+def split_identifiers(text: str) -> str:
+    """Add the words inside each identifier: "RetryPolicy" -> "RetryPolicy Retry Policy"."""
 
-    BM25Retriever always returns k chunks, and rank fusion looks only at the order, so
-    chunks with a score of zero would push real matches down.
+    def add_words(match: re.Match) -> str:
+        words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", match.group())
+        return " ".join([match.group(), *words] if len(words) > 1 else [match.group()])
+
+    return re.sub(r"\w+", add_words, text)
+
+
+class KeywordRetriever(BaseRetriever):
+    """
+    BM25 over code, with identifiers also indexed by the words inside them.
+
+    Chunks that share no word with the query are left out. BM25Retriever always returns
+    k chunks, and rank fusion looks only at the order, so chunks with a score of zero
+    would push real matches down.
     """
 
+    def __init__(self, nodes: list[BaseNode], similarity_top_k: int = 5) -> None:
+        self._nodes = {node.node_id: node for node in nodes}
+        texts = [
+            TextNode(id_=node.node_id, text=split_identifiers(node.get_content(MetadataMode.EMBED)))
+            for node in nodes
+        ]
+        self._bm25 = BM25Retriever.from_defaults(
+            nodes=texts, similarity_top_k=min(similarity_top_k, len(nodes))
+        )
+        super().__init__()
+
+    @property
+    def similarity_top_k(self) -> int:
+        return self._bm25.similarity_top_k
+
+    @similarity_top_k.setter
+    def similarity_top_k(self, value: int) -> None:
+        self._bm25.similarity_top_k = min(value, len(self._nodes))
+
     def _retrieve(self, query_bundle: QueryBundle) -> list[NodeWithScore]:
-        return [node for node in super()._retrieve(query_bundle) if node.score > 0]
+        found = self._bm25.retrieve(split_identifiers(query_bundle.query_str))
+        return [
+            NodeWithScore(node=self._nodes[hit.node.node_id], score=hit.score)
+            for hit in found
+            if hit.score > 0
+        ]
 
 
 class HybridRetriever:
@@ -59,10 +103,11 @@ class HybridRetriever:
         documents: list[Document],
         config: Optional[HybridSearchConfig] = None,
         embedder: Optional[BaseEmbedder] = None,
+        nodes: Optional[list[BaseNode]] = None,
     ) -> None:
         self.config = config or HybridSearchConfig()
         self.documents = documents
-        self.nodes: list[BaseNode] = split_documents(documents)
+        self.nodes = split_documents(documents) if nodes is None else nodes
         if not self.nodes:
             raise ValueError("There is no text to index in these documents")
 
@@ -72,9 +117,7 @@ class HybridRetriever:
         self._vector_retriever = VectorIndexRetriever(
             index=self._index, similarity_top_k=self.config.vector_top_k
         )
-        self._bm25_retriever = KeywordRetriever.from_defaults(
-            nodes=self.nodes, similarity_top_k=min(self.config.bm25_top_k, len(self.nodes))
-        )
+        self._bm25_retriever = KeywordRetriever(self.nodes, self.config.bm25_top_k)
         self._fusion_retriever = QueryFusionRetriever(
             retrievers=[self._vector_retriever, self._bm25_retriever],
             llm=MockLLM(),  # only used to rewrite queries, which num_queries=1 turns off
@@ -89,15 +132,20 @@ class HybridRetriever:
     def index(self) -> VectorStoreIndex:
         return self._index
 
-    def retrieve(self, query: str, top_k: Optional[int] = None) -> list[NodeWithScore]:
-        """Run hybrid fusion retrieval without LLM synthesis."""
+    def retrieve(
+        self, query: str, top_k: Optional[int] = None, mode: str = "hybrid"
+    ) -> list[NodeWithScore]:
+        """Search by meaning ("vector"), by shared words ("keyword") or both ("hybrid")."""
         k = min(top_k or self.config.fusion_top_k, len(self.nodes))
         self._vector_retriever.similarity_top_k = max(k, self.config.vector_top_k)
-        self._bm25_retriever.similarity_top_k = min(
-            max(k, self.config.bm25_top_k), len(self.nodes)
-        )
+        self._bm25_retriever.similarity_top_k = max(k, self.config.bm25_top_k)
         self._fusion_retriever.similarity_top_k = k
-        return self._fusion_retriever.retrieve(query)
+        chosen = {
+            "vector": self._vector_retriever,
+            "keyword": self._bm25_retriever,
+            "hybrid": self._fusion_retriever,
+        }[mode]
+        return chosen.retrieve(query)[:k]
 
     def query(self, query: str) -> str:
         """Run full hybrid RAG query with LLM answer synthesis. Needs an OpenAI key."""
