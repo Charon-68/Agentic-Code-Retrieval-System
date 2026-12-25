@@ -24,7 +24,7 @@ class LLMSettings(BaseModel):
     anthropic_api_key: Optional[str] = Field(default=None, description="Anthropic API key")
     openai_model: str = Field(default="gpt-4o-mini", description="Default OpenAI chat model")
     anthropic_model: str = Field(
-        default="claude-3-5-haiku-20241022",
+        default="claude-haiku-5-5",
         description="Default Anthropic chat model",
     )
 
@@ -32,9 +32,12 @@ class LLMSettings(BaseModel):
 @lru_cache(maxsize=1)
 def get_settings() -> LLMSettings:
     """Load and cache LLM settings from the environment."""
+    models = {"openai_model": "OPENAI_MODEL", "anthropic_model": "ANTHROPIC_MODEL"}
+    chosen = {field: os.environ[name] for field, name in models.items() if os.getenv(name)}
     return LLMSettings(
         openai_api_key=os.getenv("OPENAI_API_KEY"),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY"),
+        **chosen,
     )
 
 

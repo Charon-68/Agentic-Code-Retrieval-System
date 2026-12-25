@@ -1,4 +1,4 @@
-"""Shared helpers. No test needs an API key or the network."""
+"""Shared helpers. No test needs an API key or makes a paid call."""
 
 import re
 import zlib

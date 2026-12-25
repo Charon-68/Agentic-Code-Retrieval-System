@@ -35,7 +35,7 @@ class GitHubRepoConfig:
         owner = os.getenv("GITHUB_REPO_OWNER", "").strip()
         repo = os.getenv("GITHUB_REPO_NAME", "").strip()
         token = os.getenv("GITHUB_TOKEN", "").strip() or None
-        branch = os.getenv("GITHUB_BRANCH", "main").strip()
+        branch = os.getenv("GITHUB_BRANCH", "").strip() or "main"
 
         if not owner or not repo:
             return None

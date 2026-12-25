@@ -220,8 +220,8 @@ async def run_async_classification_demo(
                     "role": "user",
                     "content": (
                         f"{prompt}\n\n"
-                        'Respond as JSON: {{"label": "<positive|negative|neutral>", '
-                        '"confidence": <float>}}'
+                        'Respond as JSON: {"label": "<positive|negative|neutral>", '
+                        '"confidence": <float>}'
                     ),
                 },
             ],

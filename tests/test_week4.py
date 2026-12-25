@@ -112,3 +112,10 @@ def test_command_line_search_works_without_a_key(monkeypatch, embedder, capsys):
     assert app.main(["-q", "compute_delay", "--top-k", "1", "--synthesize"]) == 0
     printed = capsys.readouterr().out
     assert "connection.py:56-59" in printed and "OPENAI_API_KEY" in printed
+
+
+def test_an_empty_branch_line_in_the_env_file_means_main(monkeypatch):
+    for name in ("GITHUB_TOKEN", "GITHUB_REPO_OWNER", "GITHUB_REPO_NAME"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("GITHUB_BRANCH", "")
+    assert GitHubRepoConfig.from_env().branch == "main"
