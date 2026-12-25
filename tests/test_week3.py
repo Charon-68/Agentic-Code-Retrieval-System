@@ -39,7 +39,11 @@ def test_every_class_and_function_is_a_chunk_with_its_exact_lines():
 
 
 def test_line_numbers_are_right_after_accents_and_emoji(tmp_path):
-    source = '"""Café \U0001f680 naïve."""\n\n\ndef first():\n    return "é"\n\n\ndef second():\n    return 2\n'
+    source = (
+        '"""Café \U0001f680 naïve."""\n\n\n'
+        'def first():\n    return "é"\n\n\n'
+        "def second():\n    return 2\n"
+    )
     (tmp_path / "a.py").write_text(source, encoding="utf-8")
     assert chunks(parse_code_to_nodes(tmp_path), "a.py") == {("first", 4, 5), ("second", 8, 9)}
 
