@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from llama_index.core import Document
+from llama_index.core.utils import globals_helper
 from llama_index.readers.github.repository.github_client import GitBlobResponseModel
 
 from src.week3_ast_rag.parser import split_documents
@@ -106,6 +107,19 @@ def test_passages_of_a_markdown_file_know_their_lines():
         shown = node.text.strip().split("\n")
         assert lines[node.metadata["start_line"] - 1] == shown[0]
         assert lines[node.metadata["end_line"] - 1] == shown[-1]
+
+
+def test_long_text_files_do_not_need_nltk_data(monkeypatch):
+    # NLTK refuses its data when pip installed it group-writable, the default on Ubuntu.
+    def refused(_):
+        raise LookupError("Refused, writable by other accounts")
+
+    monkeypatch.setattr(type(globals_helper), "punkt_tokenizer", property(refused))
+    text = " ".join(f"Sentence {n} is about topic {n}! Is it?  Yes, e.g. this." for n in range(200))
+    nodes = split_documents([Document(text=text, metadata={"file_path": "notes.md"})])
+    assert len(nodes) > 3
+    assert all(node.text in text and node.text[-1] in ".!?" for node in nodes)
+    assert all(f"topic {n}!" in "".join(node.text for node in nodes) for n in range(200))
 
 
 @pytest.fixture

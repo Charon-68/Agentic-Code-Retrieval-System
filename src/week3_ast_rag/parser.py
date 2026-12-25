@@ -163,11 +163,22 @@ def parse_documents(documents: list[Document], language: str = "python") -> list
     return nodes
 
 
+def _sentences(text: str) -> list[str]:
+    """The text cut after each sentence, with nothing left out.
+
+    The splitter's default needs NLTK data, which NLTK refuses to read when pip installed
+    it group-writable, as it does by default on Ubuntu.
+    """
+    return [part for part in re.split(r"(?<=[.!?]\s)", text) if part]
+
+
 def split_documents(documents: list[Document]) -> list[BaseNode]:
     """Python files by class and function, every other file by passage."""
     code = [d for d in documents if d.metadata["file_path"].endswith(".py")]
     nodes = parse_documents(code)
-    splitter = SentenceSplitter(chunk_size=256, chunk_overlap=32)
+    splitter = SentenceSplitter(
+        chunk_size=256, chunk_overlap=32, chunking_tokenizer_fn=_sentences
+    )
     for document in documents:
         if document in code or not document.text.strip():
             continue
