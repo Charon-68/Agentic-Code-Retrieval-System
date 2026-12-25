@@ -67,7 +67,7 @@ For about six in ten questions, the right function is in the top 5. The benchmar
 
 - **Splitting code by function helps here, but not everywhere.** On these files it adds 9 to 13 points in the top 5. On the 16 other files used for tuning, the top 5 changed by only -1 to +4 points, and the function on top was right less often.
 - **Adding word search to meaning search does not help here.** These questions are plain English. Word search is there for exact names and error codes, which this benchmark does not test.
-- **The names are not the reason.** Function chunks also store the function's name, which fixed chunks do not. In a separate check without the names, both searches together still reach 58.6%.
+- **Names help sometimes.** Function chunks also store the function's name, which fixed chunks do not. In a separate check without the names, both searches together still reached 58.6% here, but fell from 61.0% to 53.2% on the tuning files.
 - **What was left out:** 219 of the 721 documented functions, because their first line is very short, is repeated, or contains every word of the function's name.
 - Settings were chosen on the tuning files only. The 18 files were scored three times, because reviews found a scoring rule that was too generous and a few questions that gave the name away. Python 3.11.9, free local model (all-MiniLM-L6-v2).
 
