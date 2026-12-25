@@ -1,11 +1,11 @@
-"""GitHub repository ingestion with local fallback."""
+"""Load source files from a GitHub repository or a local folder."""
 
 from __future__ import annotations
 
 import logging
 import os
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Optional, Sequence
 
 from dotenv import load_dotenv
@@ -18,7 +18,7 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_FALLBACK = PROJECT_ROOT / "sample_repo"
 SKIPPED_FOLDERS = {"__pycache__", "node_modules", "venv", "env", "build", "dist"}
-SKIPPED_ON_GITHUB = {"tests", "test", ".github", "node_modules", "__pycache__"}
+SKIPPED_ON_GITHUB = SKIPPED_FOLDERS | {"tests", "test"}
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,13 @@ class GitHubRepoConfig:
         return bool(self.github_token)
 
 
+def _is_skipped(path: PurePath, folders: set[str]) -> bool:
+    """Whether a file is hidden, or inside a hidden folder or one of the given ones."""
+    return any(part.startswith(".") for part in path.parts) or not folders.isdisjoint(
+        path.parts[:-1]
+    )
+
+
 def load_documents_from_github(config: GitHubRepoConfig) -> list[Document]:
     """
     Ingest a GitHub repository using LlamaIndex GithubRepositoryReader.
@@ -70,14 +77,14 @@ def load_documents_from_github(config: GitHubRepoConfig) -> list[Document]:
         ),
         filter_directories=(
             # The reader compares the start of the path, so "test" would also skip test_utils.py.
-            [f"{folder}/" for folder in SKIPPED_ON_GITHUB],
+            [f"{folder}/" for folder in sorted(SKIPPED_ON_GITHUB)],
             GithubRepositoryReader.FilterType.EXCLUDE,
         ),
     )
     documents = [
         document
         for document in reader.load_data(branch=config.branch)
-        if not SKIPPED_ON_GITHUB.intersection(document.metadata["file_path"].split("/")[:-1])
+        if not _is_skipped(PurePosixPath(document.metadata["file_path"]), SKIPPED_ON_GITHUB)
     ]
     logger.info("Loaded %d documents from GitHub", len(documents))
     return documents
@@ -94,8 +101,9 @@ def load_documents_from_local(
     documents = []
     for path in sorted(directory.rglob("*")):
         relative = path.relative_to(directory)
-        skipped = any(part.startswith(".") or part in SKIPPED_FOLDERS for part in relative.parts)
-        if skipped or path.suffix not in extensions or not path.is_file():
+        if _is_skipped(relative, SKIPPED_FOLDERS):
+            continue
+        if path.suffix not in extensions or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         documents.append(Document(text=text, metadata={"file_path": relative.as_posix()}))

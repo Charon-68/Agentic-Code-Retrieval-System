@@ -279,7 +279,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--local-embeddings",
         action="store_true",
-        help="Use the free local model even when OPENAI_API_KEY is set",
+        help="Use only the free local model, even when OPENAI_API_KEY is set",
     )
     args = parser.parse_args(argv)
 
@@ -321,9 +321,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             chunk_overlap=args.chunk_overlap,
             source=str(doc_path),
         )
-        if not is_openai_configured():
+        if args.local_embeddings or not is_openai_configured():
             print(f"\nQuestion: {args.question}")
-            print("No OPENAI_API_KEY, so here are the best passages instead of an answer:")
+            print("A written answer needs OpenAI, so here are the best passages instead:")
             for found in pipeline.retrieve(args.question):
                 print(f"\n  distance {found.distance:.3f}\n  {found.text.strip()}")
             return 0

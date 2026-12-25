@@ -15,7 +15,7 @@ from src.week4_hybrid_github.hybrid_retriever import HybridRetriever, split_iden
 
 FILES = {"pkg/a.py": "def hello():\n    return 1\n", "README.md": "# Hi\n", "tests/t.py": "x = 1\n",
          "src/tests/t.py": "x = 1\n", "testing/b.py": "y = 1\n", "test_utils.py": "z = 1\n",
-         "logo.png": "no"}
+         "build/lib/a.py": "x = 1\n", ".vscode/c.py": "x = 1\n", "logo.png": "no"}
 
 
 class FakeGithubClient:

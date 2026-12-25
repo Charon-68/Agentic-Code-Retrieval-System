@@ -7,6 +7,7 @@ import importlib.util
 import logging
 import re
 import sys
+import warnings
 from pathlib import Path
 from typing import Any, Optional
 
@@ -94,8 +95,10 @@ def create_code_hierarchy_parser(language: str = "python") -> CodeHierarchyNodeP
 def _first_decorators(source: str) -> dict[int, int]:
     """The line of each decorated Python class or function -> the line of its first decorator."""
     try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError, RecursionError):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # remarks about the searched code are not ours
+            tree = ast.parse(source.removeprefix("\ufeff"))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return {}
     kinds = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     return {

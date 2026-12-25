@@ -93,6 +93,20 @@ def test_a_function_keeps_its_decorators(tmp_path):
     assert (node.metadata["start_line"], node.metadata["end_line"]) == (4, 7)
 
 
+def test_decorators_survive_a_byte_order_mark(tmp_path):
+    (tmp_path / "web.py").write_text("\ufeff@cached\ndef sign_in():\n    return 1\n", "utf-8")
+    node = next(n for n in parse_code_to_nodes(tmp_path) if n.metadata["scope_path"] == "sign_in")
+    assert node.metadata["start_line"] == 1 and "@cached\ndef sign_in" in node.text
+
+
+def test_a_file_that_exhausts_the_python_parser_is_still_searchable(tmp_path):
+    branches = "".join(f"elif x == {n}:\n    pass\n" for n in range(7000))
+    (tmp_path / "table.py").write_text("if x == -1:\n    pass\n" + branches)
+    (tmp_path / "good.py").write_text("def fine():\n    return 1\n")
+    found = {n.metadata["file_path"] for n in parse_code_to_nodes(tmp_path)}
+    assert found == {"table.py", "good.py"}
+
+
 def test_the_outline_of_a_file_ends_at_its_last_line():
     source = (DEFAULT_CODE_DIR / "connection.py").read_text()
     outline = next(n for n in parse_code_to_nodes()

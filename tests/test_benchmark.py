@@ -110,6 +110,8 @@ def test_questions_that_contain_every_word_of_the_name_are_left_out():
     for name in ("remove_section", "removeSection", "_remove"):
         assert questions("m.py", source.format(name)) == []
     assert len(questions("m.py", source.format("drop_section"))) == 1
+    literal = 'def add_argument():\n    """Same as add_argument but for groups."""\n    return 1\n'
+    assert questions("m.py", literal) == []
 
 
 def test_the_real_questions_are_unique_and_their_answers_hidden():

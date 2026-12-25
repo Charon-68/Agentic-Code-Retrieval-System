@@ -75,6 +75,18 @@ def test_paid_embeddings_can_be_turned_off_in_every_command(
     assert "WordEmbedder" in capsys.readouterr().out
 
 
+def test_local_embeddings_also_skip_the_paid_answer(embedder, monkeypatch, capsys, tmp_path):
+    def paid(*_):
+        raise AssertionError("asked the paid model for an answer")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(week2, "create_embedder", lambda prefer_local: embedder)
+    monkeypatch.setattr(week2, "is_openai_configured", lambda: True)
+    monkeypatch.setattr(week2.RAGPipeline, "query", paid)
+    assert week2.main(["--mode", "query", "--local-embeddings"]) == 0
+    assert "best passages" in capsys.readouterr().out
+
+
 def test_text_too_long_for_openai_is_cut_instead_of_failing():
     sent = []
 
