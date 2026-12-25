@@ -1,12 +1,16 @@
 import ast
+import json
 
 import pytest
 from llama_index.core import Document
 
+from scripts import benchmark_retrieval
 from scripts.benchmark_retrieval import (
     Question,
     flat_nodes,
     hide_docstrings,
+    load,
+    main,
     questions,
     score,
     shows,
@@ -84,6 +88,52 @@ def test_score_uses_the_rank_of_the_first_right_chunk():
     ranked = {"q": [bad, good, good], "other": [bad]}
     result = score([LONG, other], lambda text: ranked[text])
     assert result == {"recall@1": 0.0, "recall@5": 0.5, "MRR": 0.25}
+
+
+def test_an_outline_does_not_show_even_a_two_line_function():
+    short = Question("q", "m.py", 4, 5, ("def f(x):", "return x + 1"))
+    outline = "import y\ndef f(x):\n    ...\ndef g():\n    ..."
+    assert not shows(short, "m.py", 1, 90, outline)
+    assert shows(short, "m.py", 4, 5, "def f(x):\n    return x + 1")
+
+
+def test_only_the_first_five_results_count_for_recall_at_5():
+    good, bad = ("m.py", 10, 15, "\n".join(LONG.code)), ("m.py", 1, 3, "import x")
+    assert score([LONG], lambda _: [bad] * 4 + [good])["recall@5"] == 1
+    assert score([LONG], lambda _: [bad] * 5 + [good]) == {
+        "recall@1": 0, "recall@5": 0, "MRR": pytest.approx(1 / 6),
+    }
+
+
+def test_questions_that_contain_every_word_of_the_name_are_left_out():
+    source = 'def {}():\n    """Remove a file section now."""\n    return 1\n'
+    for name in ("remove_section", "removeSection", "_remove"):
+        assert questions("m.py", source.format(name)) == []
+    assert len(questions("m.py", source.format("drop_section"))) == 1
+
+
+def test_the_real_questions_are_unique_and_their_answers_hidden():
+    documents, asked = load("dev")
+    texts = [question.text for question in asked]
+    assert len(texts) > 100 and len(set(texts)) == len(texts)
+    assert not [t for t in texts for d in documents if t in d.text]
+
+
+def test_paid_embeddings_without_a_key_are_an_error(capsys):
+    with pytest.raises(SystemExit):
+        main(["--openai"])
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+
+
+def test_only_the_test_questions_replace_the_published_results(monkeypatch, embedder, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(benchmark_retrieval, "create_embedder", lambda prefer_local: embedder)
+    monkeypatch.setattr(benchmark_retrieval, "MODULES", {"dev": ("sched.py",), "test": ("bdb.py",)})
+    main(["--split", "dev"])
+    assert not list(tmp_path.rglob("*.json"))
+    main([])
+    saved = json.loads((tmp_path / "docs/results/retrieval.json").read_text())
+    assert saved["split"] == "test" and saved["files"] == 1
 
 
 def test_flat_chunks_know_their_lines():

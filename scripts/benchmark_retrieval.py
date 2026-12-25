@@ -6,7 +6,7 @@ Measure how often search finds the right function.
 The code searched is part of Python's standard library, with every docstring hidden.
 Each question is the first line of one function's docstring, and search has to find that
 function. CodeSearchNet (https://arxiv.org/abs/1909.09436) pairs docstrings and code the
-same way. Questions that contain the function's name are left out.
+same way. Questions that contain every word of the function's name are left out.
 """
 
 from __future__ import annotations
@@ -26,10 +26,11 @@ from typing import NamedTuple
 from llama_index.core import Document
 from llama_index.core.schema import BaseNode, TextNode
 
+from src.week1_foundations.config import is_openai_configured
 from src.week2_standard_rag.embedder import create_embedder
 from src.week2_standard_rag.pipeline import FixedSizeCharacterSplitter
 from src.week3_ast_rag.parser import hide_metadata, split_documents
-from src.week4_hybrid_github.hybrid_retriever import HybridRetriever
+from src.week4_hybrid_github.hybrid_retriever import HybridRetriever, words_in
 
 # Settings were chosen on "dev". The published numbers are from "test".
 MODULES = {
@@ -84,7 +85,8 @@ def questions(file: str, source: str) -> list[Question]:
             continue
         text = ast.get_docstring(node).splitlines()[0].strip()
         words = re.findall(r"\w+", text.lower())
-        if len(words) >= 4 and node.name.strip("_").lower() not in words:
+        name = {word.lower() for word in words_in(node.name)}
+        if len(words) >= 4 and not name <= set(words):
             code = code_lines("\n".join(hidden[node.lineno - 1 : node.end_lineno]))
             found.append(Question(text, file, node.lineno, node.end_lineno, code))
     return sorted(found, key=lambda question: question.start)
@@ -108,7 +110,7 @@ def flat_nodes(documents: list[Document], size: int = 500, overlap: int = 50) ->
 
 def shows(question: Question, file: str, start: int, end: int, text: str) -> bool:
     """
-    Whether a chunk shows the function: at least half of it, or little else.
+    Whether a chunk shows the function: more than half of it, or little else.
 
     Line numbers alone are not enough. The outline of a file or class spans every
     function inside it, but holds only their signatures.
@@ -117,7 +119,7 @@ def shows(question: Question, file: str, start: int, end: int, text: str) -> boo
         return False
     chunk = code_lines(text)
     shared = sum((Counter(chunk) & Counter(question.code)).values())
-    return shared > 0 and 2 * shared >= min(len(chunk), len(question.code))
+    return 2 * shared > min(len(chunk), len(question.code))
 
 
 def score(asked: list[Question], search: Callable[[str], list[tuple]]) -> dict:
@@ -144,12 +146,17 @@ def load(split: str) -> tuple[list[Document], list[Question]]:
     return documents, [question for question in asked if times[question.text] == 1]
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Measure how often search finds the function.")
     parser.add_argument("--split", choices=MODULES, default="test")
     parser.add_argument("--openai", action="store_true", help="OpenAI embeddings (costs money)")
-    parser.add_argument("--out", type=Path, default=Path("docs/results/retrieval.json"))
-    args = parser.parse_args()
+    parser.add_argument("--out", type=Path, help="where to save the scores as JSON "
+                        "(default: docs/results/retrieval.json for the test split, else nowhere)")
+    args = parser.parse_args(argv)
+    if args.openai and not is_openai_configured():
+        parser.error("--openai needs OPENAI_API_KEY")
+    if args.out is None and args.split == "test":
+        args.out = Path("docs/results/retrieval.json")
     logging.disable(logging.INFO)
 
     documents, asked = load(args.split)
@@ -175,6 +182,8 @@ def main() -> None:
                   f"{result['MRR']:8.3f}", flush=True)
         print(f"  {len(nodes)} chunks, {time.time() - started:.0f} s")
 
+    if args.out is None:
+        return
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({
         "split": args.split, "questions": len(asked), "files": len(documents),
