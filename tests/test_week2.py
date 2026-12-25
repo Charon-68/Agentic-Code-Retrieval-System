@@ -1,13 +1,17 @@
+from types import SimpleNamespace
+
 import pytest
 
 from src.week2_standard_rag import embedder as embedder_module
-from src.week2_standard_rag.embedder import LocalEmbedder, create_embedder
+from src.week2_standard_rag import pipeline as week2
+from src.week2_standard_rag.embedder import LocalEmbedder, OpenAIEmbedder, create_embedder
 from src.week2_standard_rag.pipeline import (
     FixedSizeCharacterSplitter,
     RAGPipeline,
     evaluate_chunk_configurations,
 )
 from src.week2_standard_rag.vector_store import VectorStore
+from src.week3_ast_rag import pipeline as week3
 
 TEXT = (
     "Python was created by Guido van Rossum. "
@@ -52,6 +56,37 @@ def test_local_embeddings_are_used_when_there_is_no_key(monkeypatch):
     embedder_module.get_settings.cache_clear()
     assert type(create_embedder()).__name__ == "OpenAIEmbedder"
     assert isinstance(create_embedder(prefer_local=True), LocalEmbedder)
+
+
+@pytest.mark.parametrize("command", [week2, week3])
+def test_paid_embeddings_can_be_turned_off_in_every_command(
+    command, embedder, monkeypatch, capsys, tmp_path
+):
+    monkeypatch.chdir(tmp_path)  # week 2 keeps its store in the current folder
+    asked = []
+
+    def fake(prefer_local=False):
+        asked.append(prefer_local)
+        return embedder
+
+    monkeypatch.setattr(command, "create_embedder", fake)
+    assert command.main(["--local-embeddings"]) == 0
+    assert asked == [True]
+    assert "WordEmbedder" in capsys.readouterr().out
+
+
+def test_text_too_long_for_openai_is_cut_instead_of_failing():
+    sent = []
+
+    def create(model, input, dimensions):
+        sent.extend(input)
+        return SimpleNamespace(data=[SimpleNamespace(embedding=[0.0]) for _ in input])
+
+    client = SimpleNamespace(embeddings=SimpleNamespace(create=create))
+    embedder = OpenAIEmbedder(client=client, async_client=client)
+    embedder.embed_texts(["def short(): ...", "word " * 20_000])
+    assert sent[0] == "def short(): ..."
+    assert sent[1] == "word" + " word" * 8191  # 8,192 tokens, the most OpenAI accepts
 
 
 @pytest.mark.skipif(not LocalEmbedder.is_downloaded(), reason="the 80 MB model is not here")

@@ -276,6 +276,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     )
     parser.add_argument("--chunk-size", type=int, default=500)
     parser.add_argument("--chunk-overlap", type=int, default=50)
+    parser.add_argument(
+        "--local-embeddings",
+        action="store_true",
+        help="Use the free local model even when OPENAI_API_KEY is set",
+    )
     args = parser.parse_args(argv)
 
     doc_path = DEFAULT_DOC_PATH
@@ -284,6 +289,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1
 
     document_text = doc_path.read_text(encoding="utf-8")
+    embedder = create_embedder(prefer_local=args.local_embeddings)
+    print(f"Embeddings: {type(embedder).__name__}")
 
     if args.mode == "evaluate":
         queries = [
@@ -293,7 +300,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             "What is PyPI?",
         ]
         configs = [(100, 20), (500, 50), (1000, 100)]
-        results = evaluate_chunk_configurations(document_text, queries, configs)
+        results = evaluate_chunk_configurations(
+            document_text, queries, configs, embedder=embedder
+        )
         print("\n=== Chunk Configuration Evaluation ===\n")
         for r in results:
             print(f"\n--- chunk_size={r['chunk_size']}, overlap={r['chunk_overlap']} ---")
@@ -305,7 +314,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         store = VectorStore(collection_name="week2_demo")
         store.reset()
-        pipeline = RAGPipeline(embedder=create_embedder(), vector_store=store)
+        pipeline = RAGPipeline(embedder=embedder, vector_store=store)
         pipeline.ingest(
             document_text,
             chunk_size=args.chunk_size,

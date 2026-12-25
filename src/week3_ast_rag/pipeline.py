@@ -197,6 +197,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         default=200,
         help="Character chunk size for flat baseline comparison",
     )
+    parser.add_argument(
+        "--local-embeddings",
+        action="store_true",
+        help="Use the free local model even when OPENAI_API_KEY is set",
+    )
     args = parser.parse_args(argv)
 
     default_queries = [
@@ -207,8 +212,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     ]
     queries = args.queries or default_queries
 
+    embedder = create_embedder(prefer_local=args.local_embeddings)
+    print(f"Embeddings: {type(embedder).__name__}")
     results = compare_ast_vs_flat(
         queries=queries,
+        embedder=embedder,
         code_dir=args.code_dir,
         flat_chunk_size=args.flat_chunk_size,
     )

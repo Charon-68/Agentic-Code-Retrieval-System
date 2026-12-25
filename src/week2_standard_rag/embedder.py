@@ -7,6 +7,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Sequence
 
+import tiktoken
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from openai import AsyncOpenAI, OpenAI
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_EMBEDDING_MODEL = "text-embedding-3-small"
 DEFAULT_EMBEDDING_DIMENSIONS = 1536
+MAX_OPENAI_TOKENS = 8192  # per text, for every OpenAI embedding model
 
 
 class BaseEmbedder(ABC):
@@ -40,6 +42,20 @@ class BaseEmbedder(ABC):
     async def aembed_query(self, query: str) -> list[float]:
         """Asynchronously embed a single query string."""
         return (await self.aembed_texts([query]))[0]
+
+
+def cut_to_token_limit(texts: Sequence[str]) -> list[str]:
+    """Shorten texts that OpenAI would reject, such as a file that is one huge table."""
+    cut = []
+    for text in texts:
+        # A token is at least one byte, so most texts need no counting.
+        if len(text.encode()) > MAX_OPENAI_TOKENS:
+            encoding = tiktoken.get_encoding("cl100k_base")
+            tokens = encoding.encode(text, disallowed_special=())
+            if len(tokens) > MAX_OPENAI_TOKENS:
+                text = encoding.decode(tokens[:MAX_OPENAI_TOKENS])
+        cut.append(text)
+    return cut
 
 
 class OpenAIEmbedder(BaseEmbedder):
@@ -63,7 +79,7 @@ class OpenAIEmbedder(BaseEmbedder):
         logger.debug("Embedding %d texts with model=%s", len(texts), self.model)
         response = self._client.embeddings.create(
             model=self.model,
-            input=list(texts),
+            input=cut_to_token_limit(texts),
             dimensions=self.dimensions,
         )
         return [item.embedding for item in response.data]
@@ -73,7 +89,7 @@ class OpenAIEmbedder(BaseEmbedder):
             return []
         response = await self._async_client.embeddings.create(
             model=self.model,
-            input=list(texts),
+            input=cut_to_token_limit(texts),
             dimensions=self.dimensions,
         )
         return [item.embedding for item in response.data]
