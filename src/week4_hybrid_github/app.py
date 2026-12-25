@@ -86,8 +86,10 @@ class CodebaseSearchApp:
         elif synthesize:
             print("\n💡 Synthesized Answer:")
             print("─" * 60)
-            answer = self.retriever.query(query)
-            print(f"   {answer}")
+            try:
+                print(f"   {self.retriever.query(query)}")
+            except Exception as error:  # a bad key or model name must not hide the results
+                print(f"   Could not write an answer: {error}")
 
     def run_interactive(self, top_k: int = 5, synthesize: bool = False) -> None:
         """REPL loop for continuous querying."""
@@ -177,6 +179,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     try:
         embedder = create_embedder(prefer_local=args.local_embeddings)
+        print(f"Embeddings: {type(embedder).__name__}")
         app = build_app(local_dir=args.local_dir, embedder=embedder)
     except Exception as exc:
         logger.error("Failed to initialize app: %s", exc)

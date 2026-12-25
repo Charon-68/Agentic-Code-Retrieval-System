@@ -18,6 +18,7 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOCAL_FALLBACK = PROJECT_ROOT / "sample_repo"
 SKIPPED_FOLDERS = {"__pycache__", "node_modules", "venv", "env", "build", "dist"}
+SKIPPED_ON_GITHUB = {"tests", "test", ".github", "node_modules", "__pycache__"}
 
 
 @dataclass(frozen=True)
@@ -68,11 +69,16 @@ def load_documents_from_github(config: GitHubRepoConfig) -> list[Document]:
             GithubRepositoryReader.FilterType.INCLUDE,
         ),
         filter_directories=(
-            ["tests", "test", ".github", "node_modules", "__pycache__"],
+            # The reader compares the start of the path, so "test" would also skip test_utils.py.
+            [f"{folder}/" for folder in SKIPPED_ON_GITHUB],
             GithubRepositoryReader.FilterType.EXCLUDE,
         ),
     )
-    documents = reader.load_data(branch=config.branch)
+    documents = [
+        document
+        for document in reader.load_data(branch=config.branch)
+        if not SKIPPED_ON_GITHUB.intersection(document.metadata["file_path"].split("/")[:-1])
+    ]
     logger.info("Loaded %d documents from GitHub", len(documents))
     return documents
 

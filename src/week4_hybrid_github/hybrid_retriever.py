@@ -34,19 +34,29 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class HybridSearchConfig:
-    """Configuration for hybrid retrieval fusion."""
+    """
+    Configuration for hybrid retrieval fusion.
 
-    vector_top_k: int = 5
-    bm25_top_k: int = 5
+    Each search hands at least its ten best chunks to the merge, even when fewer results
+    are wanted. A chunk that is sixth in both rankings should beat one that is fifth in one.
+    """
+
+    vector_top_k: int = 10
+    bm25_top_k: int = 10
     fusion_top_k: int = 5
     fusion_mode: str = "reciprocal_rerank"
+
+
+def words_in(name: str) -> list[str]:
+    """The words of an identifier: "parseHTTPResponse2" -> parse, HTTP, Response, 2."""
+    return re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
 
 
 def split_identifiers(text: str) -> str:
     """Add the words inside each identifier: "RetryPolicy" -> "RetryPolicy Retry Policy"."""
 
     def add_words(match: re.Match) -> str:
-        words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", match.group())
+        words = words_in(match.group())
         return " ".join([match.group(), *words] if len(words) > 1 else [match.group()])
 
     return re.sub(r"\w+", add_words, text)
