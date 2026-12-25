@@ -71,7 +71,7 @@ Approach:
 
 - GitHub repository ingestion
 - Local repository fallback
-- Dense retrieval + BM25 fusion
+- Dense retrieval + BM25 fusion, with identifiers also indexed by the words inside them
 - Interactive querying
 
 ## Data flow
@@ -119,7 +119,7 @@ src/
 
 ## Future direction
 
-The repository is intentionally scoped to the currently implemented retrieval and search workflows. Any agentic workflow, tool routing, or multi-step reasoning layers would be introduced in future iterations rather than as placeholder modules.
+`src/week5_agent/` exists, but its files are empty. Nothing below is implemented yet.
 
 The following components are planned for Weeks 5–8.
 

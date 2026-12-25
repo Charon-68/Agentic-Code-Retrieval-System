@@ -1,0 +1,57 @@
+{
+ "split": "test",
+ "questions": 540,
+ "files": 18,
+ "python": "3.11.9",
+ "embedder": "LocalEmbedder",
+ "rows": [
+  {
+   "chunks": "fixed 500 characters",
+   "count": 1995,
+   "search": "vector",
+   "recall@1": 0.22037037037037038,
+   "recall@5": 0.4888888888888889,
+   "MRR": 0.3338594944150498
+  },
+  {
+   "chunks": "fixed 500 characters",
+   "count": 1995,
+   "search": "keyword",
+   "recall@1": 0.16666666666666666,
+   "recall@5": 0.40925925925925927,
+   "MRR": 0.26858906525573184
+  },
+  {
+   "chunks": "fixed 500 characters",
+   "count": 1995,
+   "search": "hybrid",
+   "recall@1": 0.22407407407407406,
+   "recall@5": 0.5148148148148148,
+   "MRR": 0.34398148148148133
+  },
+  {
+   "chunks": "classes and functions",
+   "count": 1683,
+   "search": "vector",
+   "recall@1": 0.2962962962962963,
+   "recall@5": 0.6185185185185185,
+   "MRR": 0.4328314226925338
+  },
+  {
+   "chunks": "classes and functions",
+   "count": 1683,
+   "search": "keyword",
+   "recall@1": 0.24074074074074073,
+   "recall@5": 0.5185185185185185,
+   "MRR": 0.34866475602586694
+  },
+  {
+   "chunks": "classes and functions",
+   "count": 1683,
+   "search": "hybrid",
+   "recall@1": 0.3074074074074074,
+   "recall@5": 0.6166666666666667,
+   "MRR": 0.4425345385067608
+  }
+ ]
+}

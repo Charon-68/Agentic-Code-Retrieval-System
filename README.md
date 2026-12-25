@@ -1,460 +1,123 @@
-# Agentic Code Retrieval System
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <img src="docs/assets/hero-light.svg" alt="Agentic Code Retrieval System. The question 'Wait longer after each failed attempt' finds three functions: retry_with_backoff, RetryPolicy.execute and RetryPolicy.compute_delay. They are highlighted on small maps of the two files that contain them.">
+</picture>
 
-> **An Agentic Retrieval-Augmented Generation (RAG) framework for semantic understanding of software repositories using Hybrid Search, AST-aware code parsing, and autonomous reasoning workflows.**
+**Ask a question in plain English and get the functions most likely to answer it, with file and line numbers. It runs on your computer and needs no API key.**
 
-![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)
-![LlamaIndex](https://img.shields.io/badge/LlamaIndex-Framework-green)
-![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-orange)
-![License](https://img.shields.io/badge/License-MIT-yellow)
+The banner is a real search. None of the three functions it found has the question's words in its name.
 
----
+## Try it
 
-# Overview
-
-Modern software repositories contain thousands of files, making navigation difficult using traditional search techniques.
-
-Conventional **keyword search** struggles to understand semantic intent, while **pure vector search** often misses exact identifiers such as function names, class names, constants, and module imports.
-
-This project explores how modern **Large Language Models (LLMs)** can understand software repositories by progressively building an intelligent retrieval system capable of:
-
-- Understanding natural language developer queries
-- Retrieving relevant code using semantic and lexical search
-- Preserving program structure through AST-aware parsing
-- Answering repository-level questions using Retrieval-Augmented Generation (RAG)
-- Evolving into a fully autonomous software engineering agent through ReAct-style reasoning workflows
-
-The project is being developed as part of the **Summer of Science (SoS) 2026** program.
-
-**Project:** CS20 – Generative and Agentic AI
-
-**Student:** Shourya Saxena
-
-**Mentor:** Anuj Kushwaha
-
----
-
-# Features
-
-## Implemented
-
-### LLM Foundations
-
-- OpenAI GPT integration
-- Anthropic Claude integration
-- Temperature sampling experiments
-- Few-shot prompting
-- Chain-of-Thought prompting
-- Lost-in-the-Middle evaluation
-- Token probability inspection
-
----
-
-### Retrieval-Augmented Generation
-
-- Fixed-size document chunking
-- OpenAI embeddings
-- Persistent ChromaDB vector database
-- Cosine similarity retrieval
-- Chunk size evaluation
-- Retrieval benchmarking
-
----
-
-### AST-aware Code Understanding
-
-- LlamaIndex CodeHierarchyNodeParser
-- Function-level semantic chunking
-- Class-level semantic chunking
-- Parent-child scope preservation
-- AST vs flat chunk comparison
-
----
-
-### Hybrid Repository Search
-
-- GitHub repository ingestion
-- Local repository fallback
-- Hybrid Vector + BM25 retrieval
-- Reciprocal Rank Fusion
-- Interactive CLI
-- Semantic repository search
-- Keyword search
-- LLM answer synthesis
-
----
-
-### Engineering
-
-- Modular Python package architecture
-- Typed configuration using Pydantic
-- Environment-based configuration
-- Unit test framework
-- Documentation
-
----
-
-# Current Progress
-
-| Module | Status |
-|---------|:------:|
-| Week 1 – LLM Foundations | ✅ |
-| Week 2 – Standard RAG | ✅ |
-| Week 3 – AST-aware Retrieval | ✅ |
-| Week 4 – Hybrid GitHub Search | ✅ |
-| Week 5 – Agent Workflow | 🚧 In Progress |
-| Week 6 – Tool Integration | ⏳ Planned |
-| Week 7 – Code Analysis Agent | ⏳ Planned |
-| Week 8 – Optimization & Evaluation | ⏳ Planned |
-
----
-
-# System Architecture
-
-```
-                     User Query
-                          │
-                          ▼
-                 Query Processing
-                          │
-          ┌───────────────┴───────────────┐
-          ▼                               ▼
- Semantic Retrieval                Keyword Retrieval
- (Dense Embeddings)                     (BM25)
-          │                               │
-          └───────────────┬───────────────┘
-                          ▼
-                 Hybrid Fusion Retriever
-                          │
-                          ▼
-                 Relevant Code Chunks
-                          │
-                          ▼
-                Large Language Model
-                          │
-                          ▼
-                  Generated Response
-```
-
-The upcoming agentic workflow extends this architecture by introducing intelligent routing and multi-step reasoning.
-
-```
-                     User Query
-                          │
-                          ▼
-                  Agent Workflow
-                          │
-                 Intent Classification
-                          │
-        ┌─────────────────┼─────────────────┐
-        ▼                 ▼                 ▼
- Hybrid Search      AST Retrieval      File Reader
-        │                 │                 │
-        └─────────────────┼─────────────────┘
-                          ▼
-                  Observation Memory
-                          │
-                 Additional Tool Needed?
-                    │               │
-                   Yes             No
-                    │               ▼
-                    └──────► Final Response
-```
-
----
-
-# Repository Structure
-
-```
-.
-├── assets/                     # Images and diagrams
-├── configs/                    # Future configuration files
-├── data/
-│   └── sample_docs/            # Sample documents for RAG
-├── docs/
-│   └── architecture.md         # Detailed architecture
-├── sample_repo/                # Sample repository indexed by the system
-├── scripts/                    # Utility scripts
-├── src/
-│   ├── week1_foundations/
-│   ├── week2_standard_rag/
-│   ├── week3_ast_rag/
-│   ├── week4_hybrid_github/
-│   └── week5_agent/            # Agent workflow (in progress)
-├── tests/
-├── README.md
-├── requirements.txt
-└── pyproject.toml
-```
-
----
-
-# Project Evolution
-
-## Week 1 — Foundations of LLMs
-
-Studied the behavior of Large Language Models through prompt engineering experiments.
-
-Implemented:
-
-- Temperature sampling
-- Few-shot prompting
-- Chain-of-Thought
-- Lost-in-the-Middle experiment
-
----
-
-## Week 2 — Standard Retrieval-Augmented Generation
-
-Built a complete RAG pipeline over unstructured documents using ChromaDB.
-
-Implemented:
-
-- Document chunking
-- Embeddings
-- Vector indexing
-- Semantic retrieval
-- Chunk evaluation
-
----
-
-## Week 3 — AST-aware Code Retrieval
-
-Extended RAG to software repositories using Abstract Syntax Trees.
-
-Implemented:
-
-- CodeHierarchyNodeParser
-- Semantic code chunking
-- Scope preservation
-- AST vs Flat retrieval comparison
-
----
-
-## Week 4 — Hybrid Repository Search
-
-Combined semantic retrieval with lexical search over GitHub repositories.
-
-Implemented:
-
-- GitHub ingestion
-- Hybrid retrieval
-- Reciprocal Rank Fusion
-- Interactive CLI
-- Repository question answering
-
----
-
-## Week 5 — Agent Workflow (In Progress)
-
-Currently implementing:
-
-- LlamaIndex Workflows
-- Agent state management
-- Intent routing
-- Event-driven execution
-- Tool orchestration
-- ReAct reasoning loop
-
----
-
-# Installation
-
-Clone the repository
+You need Python 3.11 or newer.
 
 ```bash
-git clone https://github.com/<your-username>/Agentic-Code-Retrieval-System.git
-
+git clone https://github.com/Charon-68/Agentic-Code-Retrieval-System.git
 cd Agentic-Code-Retrieval-System
-```
-
-Create a virtual environment
-
-```bash
-python -m venv .venv
-
-source .venv/bin/activate
-```
-
-Install dependencies
-
-```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+
+python -m src.week4_hybrid_github.app -q "Where is retry logic implemented?"
 ```
 
-Create your environment file
+That searches the small project in `sample_repo/`. The first search also downloads an 80 MB embedding model, once. To search your own code, point it at a folder:
 
 ```bash
-cp .env.example .env
+python -m src.week4_hybrid_github.app --local-dir path/to/your/project
 ```
 
-Required environment variables
+Leave out `-q`, as here, to keep asking questions. This is the tool searching its own source code:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/terminal-dark.svg">
+  <img src="docs/assets/terminal-light.svg" alt="Terminal output. The question 'turn camelCase names into words' finds the function split_identifiers and its helper add_words in hybrid_retriever.py, and prints their code with line numbers.">
+</picture>
+
+## How it works
+
+```mermaid
+flowchart TB
+    source["A folder or a GitHub repository<br/>github_loader.py"] --> parser["Split into classes and functions<br/>parser.py, tree-sitter"]
+    parser --> vector["Search by meaning<br/>embeddings"]
+    parser --> keyword["Search by words<br/>BM25"]
+    question["Your question"] --> vector
+    question --> keyword
+    vector --> fusion["Merge the two rankings<br/>reciprocal rank fusion"]
+    keyword --> fusion
+    fusion --> results["Functions with file and lines"]
+    results -. "--synthesize, needs an OpenAI key" .-> answer["Written answer"]
+```
+
+- **Whole functions, not slices of text.** Python files are split along their classes and functions, so a result starts and ends where the code does. A class is shown as an outline, and each of its methods is a result of its own.
+- **Two searches, one ranking.** Meaning finds `compute_delay` when you ask about waiting. Words find `ERR_CONN_002` when you paste an error code.
+- **Names are split into words.** `RetryPolicy` and `retry_with_backoff` also match "retry". On the tuning questions this raised hybrid search from 62.9% to 69.7% right in the top 5.
+
+## Does it find the right function?
+
+Often enough to be useful. The benchmark asks 540 questions about 18 files of Python's standard library. Each question is the first line of a function's docstring, with all docstrings hidden from the search. A result is right when it shows that function.
+
+| Code split into | Search | Right on top | Right in top 5 | Mean reciprocal rank |
+|---|---|---:|---:|---:|
+| Fixed 500 characters | meaning | 22.0% | 48.9% | 0.334 |
+| | words | 16.7% | 40.9% | 0.269 |
+| | both | 22.4% | 51.5% | 0.344 |
+| **Classes and functions** | meaning | 29.6% | **61.9%** | 0.433 |
+| | words | 24.1% | 51.9% | 0.349 |
+| | both | **30.7%** | 61.7% | **0.443** |
+
+- **Splitting code by function matters most.** It adds 10 to 13 points in the top 5 with every kind of search.
+- **Adding word search to meaning search helps little here**: about one point on top, and nothing in the top 5. These questions are plain English. Word search is there for exact names and error codes, which this benchmark does not test.
+- Settings were chosen on 16 other files, and these 18 were scored once. Python 3.11.9, free local model (all-MiniLM-L6-v2).
+
+Repeat it with `python -m scripts.benchmark_retrieval`. It took about 8 minutes on a busy M1 MacBook Air. The raw numbers are in [docs/results/retrieval.json](docs/results/retrieval.json).
+
+## More commands
+
+| Command | What it does | API key |
+|---|---|---|
+| `python -m src.week4_hybrid_github.app` | Search a folder or a GitHub repository | none |
+| `python -m src.week4_hybrid_github.app -q "..." --synthesize` | Search, then write an answer | OpenAI |
+| `python -m src.week3_ast_rag.pipeline` | Compare function chunks with fixed-size chunks | none |
+| `python -m src.week2_standard_rag.pipeline --mode query --question "..."` | Search a text document | none, or OpenAI for a written answer |
+| `python -m src.week2_standard_rag.pipeline --mode evaluate` | Compare chunk sizes | none |
+| `python -m src.week1_foundations.experiment --task all` | Prompting experiments | OpenAI |
+
+To add keys, or to search a GitHub repository instead of a folder, copy `.env.example` to `.env` and fill in what you need. With an OpenAI key, search uses OpenAI embeddings, which cost money. Add `--local-embeddings` to stay with the free model.
+
+## A project in weekly steps
+
+This is a learning project for **Summer of Science 2026** (CS20, Generative and Agentic AI) by Shourya Saxena, mentored by Anuj Kushwaha. Each week builds on the one before.
+
+| Week | Topic | Status |
+|---|---|---|
+| 1 | How language models behave: temperature, few-shot, chain of thought, lost in the middle | Done |
+| 2 | Retrieval-augmented generation over documents, with ChromaDB | Done |
+| 3 | Splitting code along its syntax tree | Done |
+| 4 | Hybrid search over a repository | Done |
+| 5 to 8 | An agent that picks its own tools, reads files and answers in several steps | Planned |
+
+So the project is not an agent yet. The files in `src/week5_agent/` are still empty.
+
+## Limits
+
+- Only Python is split into functions. Markdown and text files are searched as plain text, and other languages are skipped.
+- The free model reads only the first 256 tokens of a function, so it can miss what happens late in a long one. Word search still covers all of it.
+- The index lives in memory and is rebuilt on every start. That takes seconds for a small project and minutes for thousands of functions.
+- The benchmark uses Python's own library, which is unusually well written. Expect lower scores on messier code.
+
+## Project layout
 
 ```text
-OPENAI_API_KEY=
-
-ANTHROPIC_API_KEY=
-
-GITHUB_TOKEN=
-
-GITHUB_REPO_OWNER=
-
-GITHUB_REPO_NAME=
+src/week1_foundations/     prompting experiments and settings
+src/week2_standard_rag/    text chunks, embeddings, ChromaDB
+src/week3_ast_rag/         splitting code into classes and functions
+src/week4_hybrid_github/   GitHub loader, hybrid search, command line
+sample_repo/               small Python project to search
+scripts/                   benchmark, and the images on this page
+tests/                     run without a key
+docs/architecture.md       longer description and plans
 ```
 
----
+Run the checks with `pytest` and `ruff check .`
 
-# Usage
-
-## Week 1
-
-```bash
-python -m src.week1_foundations.experiment --task all
-```
-
----
-
-## Week 2
-
-```bash
-python -m src.week2_standard_rag.pipeline --mode evaluate
-```
-
-Query mode
-
-```bash
-python -m src.week2_standard_rag.pipeline \
-    --mode query \
-    --question "What is the Global Interpreter Lock?"
-```
-
----
-
-## Week 3
-
-```bash
-python -m src.week3_ast_rag.pipeline
-```
-
----
-
-## Week 4
-
-Interactive CLI
-
-```bash
-python -m src.week4_hybrid_github.app
-```
-
-Single query
-
-```bash
-python -m src.week4_hybrid_github.app \
--q "Where is retry logic implemented?"
-```
-
-With answer synthesis
-
-```bash
-python -m src.week4_hybrid_github.app \
--q "Explain RetryPolicy." \
---synthesize
-```
-
----
-
-# Example Questions
-
-- Where is RetryPolicy implemented?
-- Explain the authentication flow.
-- Describe the database connection architecture.
-- Which files import `connection.py`?
-- Where is exponential backoff implemented?
-- Explain the repository structure.
-- Which module handles retries?
-- What is the purpose of `utils.py`?
-
----
-
-# Technology Stack
-
-| Category | Technology |
-|-----------|------------|
-| Programming Language | Python 3.11 |
-| LLM Providers | OpenAI GPT, Anthropic Claude |
-| Agent Framework | LlamaIndex |
-| Vector Database | ChromaDB |
-| Retrieval | BM25, Reciprocal Rank Fusion |
-| Embeddings | OpenAI Embeddings |
-| Code Parsing | CodeHierarchyNodeParser |
-| Parsing Backend | Tree-sitter |
-| Configuration | Pydantic |
-| Environment Management | python-dotenv |
-
----
-
-# Testing
-
-Run the complete test suite
-
-```bash
-pytest
-```
-
-Run a specific module
-
-```bash
-pytest tests/test_week2.py
-```
-
----
-
-# Roadmap
-
-### Week 5
-
-- Event-driven workflows
-- Agent state management
-- Intent routing
-- Tool orchestration
-- ReAct reasoning
-
-### Week 6
-
-- Hybrid retrieval tool integration
-- AST retrieval integration
-- Multi-step repository question answering
-
-### Week 7
-
-- Code analysis agent
-- Refactoring recommendations
-- Dependency reasoning
-- Cascading failure prediction
-
-### Week 8
-
-- Performance optimization
-- Large repository benchmarking
-- Evaluation metrics
-- Documentation
-- Final synthesis
-
----
-
-# References
-
-- LlamaIndex
-- OpenAI API
-- Anthropic API
-- ChromaDB
-- Tree-sitter
-- BM25
-- Reciprocal Rank Fusion (RRF)
-
----
-
-# License
-
-This project is licensed under the **MIT License**.
-
-See the [LICENSE](LICENSE) file for details.
+Built with [LlamaIndex](https://github.com/run-llama/llama_index), [ChromaDB](https://github.com/chroma-core/chroma), [tree-sitter](https://tree-sitter.github.io/tree-sitter/) and [bm25s](https://github.com/xhluca/bm25s). Rank fusion follows [Cormack et al., 2009](https://doi.org/10.1145/1571941.1572114). MIT licensed.
