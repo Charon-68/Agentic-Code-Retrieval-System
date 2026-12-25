@@ -12,8 +12,8 @@ from typing import Any, Optional, Sequence
 from openai import OpenAI
 
 from src.week1_foundations.config import get_openai_client, get_settings, is_openai_configured
-from src.week2_standard_rag.embedder import BaseEmbedder, OpenAIEmbedder
-from src.week2_standard_rag.vector_store import VectorStore
+from src.week2_standard_rag.embedder import BaseEmbedder, create_embedder
+from src.week2_standard_rag.vector_store import DEFAULT_PERSIST_DIR, VectorStore
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,7 +39,7 @@ class FixedSizeCharacterSplitter:
     """
     Split text into overlapping fixed-size character windows.
 
-  Unlike token-based splitters, character chunking can bisect words and
+    Unlike token-based splitters, character chunking can bisect words and
     sentences, which often degrades retrieval quality — this class supports
     the Week 2 evaluation experiments.
     """
@@ -107,7 +107,7 @@ class RAGPipeline:
     ) -> None:
         self.embedder = embedder
         self.vector_store = vector_store
-        self.llm_client = llm_client or get_openai_client()
+        self.llm_client = llm_client  # created on first use, so retrieval needs no key
         self.llm_model = llm_model or get_settings().openai_model
 
     def ingest(
@@ -147,7 +147,7 @@ class RAGPipeline:
         distances = raw.get("distances", [[]])[0]
         metadatas = raw.get("metadatas", [[]])[0]
 
-        for doc, dist, meta in zip(documents, distances, metadatas):
+        for doc, dist, meta in zip(documents, distances, metadatas, strict=True):
             results.append(
                 RetrievalResult(
                     text=doc or "",
@@ -159,6 +159,7 @@ class RAGPipeline:
 
     def generate_answer(self, query: str, context_chunks: Sequence[RetrievalResult]) -> str:
         """Synthesize an answer from retrieved context using the LLM."""
+        self.llm_client = self.llm_client or get_openai_client()
         context = "\n\n---\n\n".join(r.text for r in context_chunks)
         response = self.llm_client.chat.completions.create(
             model=self.llm_model,
@@ -199,6 +200,8 @@ def evaluate_chunk_configurations(
     queries: Sequence[str],
     chunk_configs: Sequence[tuple[int, int]],
     source: str = "sample_wiki",
+    embedder: Optional[BaseEmbedder] = None,
+    store_dir: Path = DEFAULT_PERSIST_DIR,
 ) -> list[dict[str, Any]]:
     """
     Compare retrieval quality across different chunk size / overlap settings.
@@ -206,12 +209,12 @@ def evaluate_chunk_configurations(
     Logs how aggressive fragmentation (e.g. 100-char chunks) degrades the
     relevance of retrieved context compared to larger windows (e.g. 1000 chars).
     """
-    embedder = OpenAIEmbedder()
+    embedder = embedder or create_embedder()
     evaluation_results: list[dict[str, Any]] = []
 
     for chunk_size, chunk_overlap in chunk_configs:
         collection_name = f"eval_{chunk_size}_{chunk_overlap}"
-        store = VectorStore(collection_name=collection_name)
+        store = VectorStore(collection_name=collection_name, persist_directory=store_dir)
         store.reset()
 
         pipeline = RAGPipeline(embedder=embedder, vector_store=store)
@@ -275,10 +278,6 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--chunk-overlap", type=int, default=50)
     args = parser.parse_args(argv)
 
-    if not is_openai_configured():
-        logger.error("OPENAI_API_KEY not configured. See .env.example")
-        return 1
-
     doc_path = DEFAULT_DOC_PATH
     if not doc_path.exists():
         logger.error("Document not found: %s", doc_path)
@@ -306,13 +305,20 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         store = VectorStore(collection_name="week2_demo")
         store.reset()
-        pipeline = RAGPipeline(embedder=OpenAIEmbedder(), vector_store=store)
+        pipeline = RAGPipeline(embedder=create_embedder(), vector_store=store)
         pipeline.ingest(
             document_text,
             chunk_size=args.chunk_size,
             chunk_overlap=args.chunk_overlap,
             source=str(doc_path),
         )
+        if not is_openai_configured():
+            print(f"\nQuestion: {args.question}")
+            print("No OPENAI_API_KEY, so here are the best passages instead of an answer:")
+            for found in pipeline.retrieve(args.question):
+                print(f"\n  distance {found.distance:.3f}\n  {found.text.strip()}")
+            return 0
+
         result = pipeline.query(args.question)
         print(f"\nQuestion: {result['question']}")
         print(f"Answer: {result['answer']}")

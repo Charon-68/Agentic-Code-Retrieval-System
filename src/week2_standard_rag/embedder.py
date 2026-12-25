@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from abc import ABC, abstractmethod
 from typing import Sequence
 
+from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from openai import AsyncOpenAI, OpenAI
 
-from src.week1_foundations.config import get_async_openai_client, get_openai_client
+from src.week1_foundations.config import (
+    get_async_openai_client,
+    get_openai_client,
+    get_settings,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +29,17 @@ class BaseEmbedder(ABC):
     def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
         """Embed a batch of texts synchronously."""
 
-    @abstractmethod
+    def embed_query(self, query: str) -> list[float]:
+        """Embed a single query string."""
+        return self.embed_texts([query])[0]
+
     async def aembed_texts(self, texts: Sequence[str]) -> list[list[float]]:
-        """Embed a batch of texts asynchronously."""
+        """Embed a batch of texts without blocking the event loop."""
+        return await asyncio.to_thread(self.embed_texts, texts)
+
+    async def aembed_query(self, query: str) -> list[float]:
+        """Asynchronously embed a single query string."""
+        return (await self.aembed_texts([query]))[0]
 
 
 class OpenAIEmbedder(BaseEmbedder):
@@ -54,10 +68,6 @@ class OpenAIEmbedder(BaseEmbedder):
         )
         return [item.embedding for item in response.data]
 
-    def embed_query(self, query: str) -> list[float]:
-        """Embed a single query string."""
-        return self.embed_texts([query])[0]
-
     async def aembed_texts(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:
             return []
@@ -67,11 +77,6 @@ class OpenAIEmbedder(BaseEmbedder):
             dimensions=self.dimensions,
         )
         return [item.embedding for item in response.data]
-
-    async def aembed_query(self, query: str) -> list[float]:
-        """Asynchronously embed a single query string."""
-        embeddings = await self.aembed_texts([query])
-        return embeddings[0]
 
 
 class SentenceTransformerEmbedder(BaseEmbedder):
@@ -100,15 +105,30 @@ class SentenceTransformerEmbedder(BaseEmbedder):
         embeddings = self._model.encode(list(texts), convert_to_numpy=True)
         return embeddings.tolist()
 
-    async def aembed_texts(self, texts: Sequence[str]) -> list[list[float]]:
-        import asyncio
 
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self.embed_texts, texts)
+class LocalEmbedder(BaseEmbedder):
+    """
+    all-MiniLM-L6-v2 on the CPU, using the ONNX runtime that ChromaDB already installs.
+
+    Free and private: no key, and no text leaves the machine. The model (80 MB) is
+    downloaded once, on first use. It reads the first 256 tokens of each text.
+    """
+
+    def __init__(self) -> None:
+        self._model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
+
+    @staticmethod
+    def is_downloaded() -> bool:
+        return (ONNXMiniLM_L6_V2.DOWNLOAD_PATH / "onnx" / "model.onnx").exists()
+
+    def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        return [vector.tolist() for vector in self._model(list(texts))]
 
 
 def create_embedder(prefer_local: bool = False) -> BaseEmbedder:
-    """Factory: OpenAI embedder by default, optional local SentenceTransformer."""
-    if prefer_local:
-        return SentenceTransformerEmbedder()
+    """OpenAI embeddings when OPENAI_API_KEY is set, otherwise the free local model."""
+    if prefer_local or not get_settings().openai_api_key:
+        return LocalEmbedder()
     return OpenAIEmbedder()
