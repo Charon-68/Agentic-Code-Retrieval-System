@@ -1,26 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 527" width="1000" height="527" role="img" font-family="-apple-system,BlinkMacSystemFont,&#x27;Segoe UI&#x27;,Helvetica,Arial,sans-serif"><title>Output of python -m src.week4_hybrid_github.app --local-dir src -q &#x27;turn camelCase names into words&#x27; --top-k 2</title><rect x="1" y="1" width="998" height="525" rx="10" fill="#f6f8fa" stroke="#d1d9e0"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 464" width="1000" height="464" role="img" font-family="-apple-system,BlinkMacSystemFont,&#x27;Segoe UI&#x27;,Helvetica,Arial,sans-serif"><title>Output of python -m src.week4_hybrid_github.app --local-dir src -q &#x27;turn camelCase names into words&#x27; --top-k 2</title><rect x="1" y="1" width="998" height="462" rx="10" fill="#f6f8fa" stroke="#d1d9e0"/>
 <g font-family="ui-monospace,SFMono-Regular,&#x27;SF Mono&#x27;,Menlo,Consolas,&#x27;Liberation Mono&#x27;,monospace">
 <text x="24" y="36" font-size="14" fill="#1f2328" font-weight="700">$ python -m src.week4_hybrid_github.app --local-dir src -q &#x27;turn camelCase names into words&#x27; --top-k 2</text>
-<text x="24" y="57" font-size="14" fill="#59636e" font-weight="400"></text>
-<text x="24" y="78" font-size="14" fill="#59636e" font-weight="400">🔍 Query: turn camelCase names into words</text>
-<text x="24" y="99" font-size="14" fill="#59636e" font-weight="400">   Source: local:src</text>
-<text x="24" y="120" font-size="14" fill="#59636e" font-weight="400">────────────────────────────────────────────────────────────</text>
-<text x="24" y="141" font-size="14" fill="#59636e" font-weight="400"></text>
-<text x="24" y="162" font-size="14" fill="#1f2328" font-weight="700">  [1] score=0.0333 | week4_hybrid_github/hybrid_retriever.py:48-50</text>
-<text x="24" y="183" font-size="14" fill="#1f2328" font-weight="400">      scope: split_identifiers.add_words</text>
-<text x="24" y="204" font-size="14" fill="#1f2328" font-weight="400">      ─────────────────────────────────────</text>
-<text x="24" y="225" font-size="14" fill="#1f2328" font-weight="400">          def add_words(match: re.Match) -&gt; str:</text>
-<text x="24" y="246" font-size="14" fill="#1f2328" font-weight="400">              words = re.findall(r&quot;[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+&quot;, match.group())</text>
-<text x="24" y="267" font-size="14" fill="#1f2328" font-weight="400">              return &quot; &quot;.join([match.group(), *words] if len(words) &gt; 1 else [match.group()])</text>
-<text x="24" y="288" font-size="14" fill="#59636e" font-weight="400"></text>
-<text x="24" y="309" font-size="14" fill="#1f2328" font-weight="700">  [2] score=0.0325 | week4_hybrid_github/hybrid_retriever.py:45-52</text>
-<text x="24" y="330" font-size="14" fill="#1f2328" font-weight="400">      scope: split_identifiers</text>
-<text x="24" y="351" font-size="14" fill="#1f2328" font-weight="400">      ─────────────────────────────────────</text>
-<text x="24" y="372" font-size="14" fill="#1f2328" font-weight="400">      def split_identifiers(text: str) -&gt; str:</text>
-<text x="24" y="393" font-size="14" fill="#1f2328" font-weight="400">          &quot;&quot;&quot;Add the words inside each identifier: &quot;RetryPolicy&quot; -&gt; &quot;RetryPolicy Retry Policy&quot;.&quot;&quot;&quot;</text>
-<text x="24" y="414" font-size="14" fill="#1f2328" font-weight="400">      </text>
-<text x="24" y="435" font-size="14" fill="#1f2328" font-weight="400">          def add_words(match: re.Match) -&gt; str:</text>
-<text x="24" y="456" font-size="14" fill="#1f2328" font-weight="400">              ...</text>
-<text x="24" y="477" font-size="14" fill="#1f2328" font-weight="400">      </text>
-<text x="24" y="498" font-size="14" fill="#1f2328" font-weight="400">          return re.sub(r&quot;\w+&quot;, add_words, text)</text>
+<text x="24" y="57" font-size="14" fill="#59636e" font-weight="400">Embeddings: LocalEmbedder</text>
+<text x="24" y="78" font-size="14" fill="#59636e" font-weight="400"></text>
+<text x="24" y="99" font-size="14" fill="#59636e" font-weight="400">🔍 Query: turn camelCase names into words</text>
+<text x="24" y="120" font-size="14" fill="#59636e" font-weight="400">   Source: local:src</text>
+<text x="24" y="141" font-size="14" fill="#59636e" font-weight="400">────────────────────────────────────────────────────────────</text>
+<text x="24" y="162" font-size="14" fill="#59636e" font-weight="400"></text>
+<text x="24" y="183" font-size="14" fill="#1f2328" font-weight="700">  [1] score=0.0331 | week4_hybrid_github/hybrid_retriever.py:58-60</text>
+<text x="24" y="204" font-size="14" fill="#1f2328" font-weight="400">      scope: split_identifiers.add_words</text>
+<text x="24" y="225" font-size="14" fill="#1f2328" font-weight="400">      ─────────────────────────────────────</text>
+<text x="24" y="246" font-size="14" fill="#1f2328" font-weight="400">          def add_words(match: re.Match) -&gt; str:</text>
+<text x="24" y="267" font-size="14" fill="#1f2328" font-weight="400">              words = words_in(match.group())</text>
+<text x="24" y="288" font-size="14" fill="#1f2328" font-weight="400">              return &quot; &quot;.join([match.group(), *words] if len(words) &gt; 1 else [match.group()])</text>
+<text x="24" y="309" font-size="14" fill="#59636e" font-weight="400"></text>
+<text x="24" y="330" font-size="14" fill="#1f2328" font-weight="700">  [2] score=0.0331 | week4_hybrid_github/hybrid_retriever.py:50-52</text>
+<text x="24" y="351" font-size="14" fill="#1f2328" font-weight="400">      scope: words_in</text>
+<text x="24" y="372" font-size="14" fill="#1f2328" font-weight="400">      ─────────────────────────────────────</text>
+<text x="24" y="393" font-size="14" fill="#1f2328" font-weight="400">      def words_in(name: str) -&gt; list[str]:</text>
+<text x="24" y="414" font-size="14" fill="#1f2328" font-weight="400">          &quot;&quot;&quot;The words of an identifier: &quot;parseHTTPResponse2&quot; -&gt; parse, HTTP, Response, 2.&quot;&quot;&quot;</text>
+<text x="24" y="435" font-size="14" fill="#1f2328" font-weight="400">          return re.findall(r&quot;[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+&quot;, name)</text>
 </g></svg>

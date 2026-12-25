@@ -50,26 +50,26 @@ flowchart TB
 
 - **Whole functions, not slices of text.** Python files are split along their classes and functions, so a result starts and ends where the code does. A class is shown as an outline, and each of its methods is a result of its own.
 - **Two searches, one ranking.** Meaning finds `compute_delay` when you ask about waiting. Words find `ERR_CONN_002` when you paste an error code.
-- **Names are split into words.** `RetryPolicy` and `retry_with_backoff` also match "retry". On the tuning questions this raised hybrid search from 62.9% to 69.7% right in the top 5.
+- **Names are split into words.** `RetryPolicy` and `retry_with_backoff` also match "retry". On the tuning questions this raised the top-5 score of both searches together from 54.8% to 61.8%.
 
 ## Does it find the right function?
 
-Often enough to be useful. The benchmark asks 540 questions about 18 files of Python's standard library. Each question is the first line of a function's docstring, with all docstrings hidden from the search. A result is right when it shows that function.
+For about six in ten questions, the right function is in the top 5. The benchmark asks 508 questions about 18 files of Python's standard library. Each question is the first line of a function's docstring, with all docstrings hidden from the search. A result is right when it shows more than half of that function.
 
 | Code split into | Search | Right on top | Right in top 5 | Mean reciprocal rank |
 |---|---|---:|---:|---:|
-| Fixed 500 characters | meaning | 22.0% | 48.9% | 0.334 |
-| | words | 16.7% | 40.9% | 0.269 |
-| | both | 22.4% | 51.5% | 0.344 |
-| **Classes and functions** | meaning | 29.6% | **61.9%** | 0.433 |
-| | words | 24.1% | 51.9% | 0.349 |
-| | both | **30.7%** | 61.7% | **0.443** |
+| Fixed 500 characters | meaning | 19.5% | 46.3% | 0.305 |
+| | words | 14.6% | 37.6% | 0.243 |
+| | both | 18.9% | 48.6% | 0.310 |
+| **Classes and functions** | meaning | **27.6%** | **59.1%** | **0.409** |
+| | words | 21.7% | 47.0% | 0.315 |
+| | both | 27.2% | **59.1%** | 0.408 |
 
-- **Splitting code by function matters most.** It adds 10 to 13 points in the top 5 with every kind of search.
-- **Adding word search to meaning search helps little here**: about one point on top, and nothing in the top 5. These questions are plain English. Word search is there for exact names and error codes, which this benchmark does not test.
-- Settings were chosen on 16 other files, and these 18 were scored once. Python 3.11.9, free local model (all-MiniLM-L6-v2).
+- **Splitting code by function helps most.** It adds 9 to 13 points in the top 5 with every kind of search. The gain depends on the code: on the 16 files used for tuning, it was only 0 to 4 points. Function chunks also store the function's name, but that explains little of it: without the names, both searches together still reach 58.7%.
+- **Adding word search to meaning search does not help here.** These questions are plain English. Word search is there for exact names and error codes, which this benchmark does not test.
+- Settings were chosen on the 16 tuning files. The 18 files above were scored twice, because a review found the first scoring rule too generous. Python 3.11.9, free local model (all-MiniLM-L6-v2).
 
-Repeat it with `python -m scripts.benchmark_retrieval`. It took about 8 minutes on a busy M1 MacBook Air. The raw numbers are in [docs/results/retrieval.json](docs/results/retrieval.json).
+Repeat it with `python -m scripts.benchmark_retrieval`. It took 7 minutes on a busy M1 MacBook Air. The raw numbers are in [docs/results/retrieval.json](docs/results/retrieval.json).
 
 ## More commands
 
@@ -82,7 +82,7 @@ Repeat it with `python -m scripts.benchmark_retrieval`. It took about 8 minutes 
 | `python -m src.week2_standard_rag.pipeline --mode evaluate` | Compare chunk sizes | none |
 | `python -m src.week1_foundations.experiment --task all` | Prompting experiments | OpenAI |
 
-To add keys, or to search a GitHub repository instead of a folder, copy `.env.example` to `.env` and fill in what you need. With an OpenAI key, search uses OpenAI embeddings, which cost money. Add `--local-embeddings` to stay with the free model.
+To add keys, or to search a GitHub repository instead of a folder, copy `.env.example` to `.env` and fill in what you need. With an OpenAI key, search uses OpenAI embeddings, which cost money. Add `--local-embeddings` to any search command to stay with the free model. Each one prints which model it uses.
 
 ## A project in weekly steps
 
@@ -100,7 +100,8 @@ So the project is not an agent yet. The files in `src/week5_agent/` are still em
 
 ## Limits
 
-- Only Python is split into functions. Markdown and text files are searched as plain text, and other languages are skipped.
+- Only Python is split into functions. Markdown and text files are searched as plain text (from GitHub, YAML and JSON too), and other languages are skipped.
+- Folders named `build`, `dist`, `env`, `venv` or `node_modules` are skipped, and so are hidden ones. From GitHub, test folders are skipped as well.
 - The free model reads only the first 256 tokens of a function, so it can miss what happens late in a long one. Word search still covers all of it.
 - The index lives in memory and is rebuilt on every start. That takes seconds for a small project and minutes for thousands of functions.
 - The benchmark uses Python's own library, which is unusually well written. Expect lower scores on messier code.
@@ -120,4 +121,4 @@ docs/architecture.md       longer description and plans
 
 Run the checks with `pytest` and `ruff check .`
 
-Built with [LlamaIndex](https://github.com/run-llama/llama_index), [ChromaDB](https://github.com/chroma-core/chroma), [tree-sitter](https://tree-sitter.github.io/tree-sitter/) and [bm25s](https://github.com/xhluca/bm25s). Rank fusion follows [Cormack et al., 2009](https://doi.org/10.1145/1571941.1572114). MIT licensed.
+Built with [LlamaIndex](https://github.com/run-llama/llama_index), [ChromaDB](https://github.com/chroma-core/chroma), [tree-sitter](https://tree-sitter.github.io/tree-sitter/) and [bm25s](https://github.com/xhluca/bm25s). Rank fusion follows [Cormack et al., 2009](https://doi.org/10.1145/1571941.1572114). Licence: MIT, as declared in `pyproject.toml`.
